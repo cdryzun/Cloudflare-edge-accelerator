@@ -243,8 +243,8 @@ func (m *CFSTManager) getDownloadURL() (string, bool) {
 		filename = fmt.Sprintf("cfst_windows_%s.zip", cfstArch)
 		isZip = true
 	default:
-		// Linux uses tar.gz format: CloudflareST_linux_amd64.tar.gz
-		filename = fmt.Sprintf("CloudflareST_linux_%s.tar.gz", cfstArch)
+		// Linux uses tar.gz format: cfst_linux_amd64.tar.gz
+		filename = fmt.Sprintf("cfst_linux_%s.tar.gz", cfstArch)
 		isZip = false
 	}
 
@@ -347,7 +347,7 @@ func (m *CFSTManager) extractFileFromZip(file *zip.File, destPath string, perm o
 	return nil
 }
 
-// extractTarGz extracts the CFST binary from a tar.gz archive.
+// extractTarGz extracts the CFST binary and config files from a tar.gz archive.
 func (m *CFSTManager) extractTarGz(r io.Reader) error {
 	gzr, err := gzip.NewReader(r)
 	if err != nil {
@@ -357,10 +357,19 @@ func (m *CFSTManager) extractTarGz(r io.Reader) error {
 
 	tr := tar.NewReader(gzr)
 
-	binName := "CloudflareST"
+	// Binary name is "cfst" (not "CloudflareST")
+	binName := "cfst"
 	if runtime.GOOS == "windows" {
-		binName = "CloudflareST.exe"
+		binName = "cfst.exe"
 	}
+
+	// Config files to extract
+	configFiles := map[string]bool{
+		"ip.txt":   true,
+		"ipv6.txt": true,
+	}
+
+	foundBinary := false
 
 	for {
 		header, err := tr.Next()
@@ -371,41 +380,67 @@ func (m *CFSTManager) extractTarGz(r io.Reader) error {
 			return fmt.Errorf("failed to read tar: %w", err)
 		}
 
-		// Look for the binary
-		if header.Typeflag == tar.TypeReg &&
-			(header.Name == binName || filepath.Base(header.Name) == binName) {
+		if header.Typeflag != tar.TypeReg {
+			continue
+		}
 
-			// Ensure directory exists
-			if err := utils.EnsureDir(filepath.Dir(m.binPath)); err != nil {
-				return fmt.Errorf("failed to create binary directory: %w", err)
+		name := filepath.Base(header.Name)
+
+		// Extract binary
+		if name == binName {
+			if err := m.extractFileFromTar(tr, m.binPath, 0755); err != nil {
+				return err
 			}
-
-			// Create temporary file
-			tmpPath := m.binPath + ".tmp"
-			outFile, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0755)
-			if err != nil {
-				return fmt.Errorf("failed to create binary file: %w", err)
-			}
-
-			if _, err := io.Copy(outFile, tr); err != nil {
-				outFile.Close()
-				os.Remove(tmpPath)
-				return fmt.Errorf("failed to write binary: %w", err)
-			}
-			outFile.Close()
-
-			// Rename to final path
-			if err := os.Rename(tmpPath, m.binPath); err != nil {
-				os.Remove(tmpPath)
-				return fmt.Errorf("failed to install binary: %w", err)
-			}
-
 			fmt.Printf("CFST binary installed to: %s\n", m.binPath)
-			return nil
+			foundBinary = true
+			continue
+		}
+
+		// Extract config files
+		if configFiles[name] {
+			destPath := filepath.Join(m.stateDir, name)
+			if err := m.extractFileFromTar(tr, destPath, 0644); err != nil {
+				return err
+			}
+			fmt.Printf("CFST config file extracted to: %s\n", destPath)
 		}
 	}
 
-	return fmt.Errorf("CFST binary not found in archive")
+	if !foundBinary {
+		return fmt.Errorf("CFST binary not found in archive")
+	}
+
+	return nil
+}
+
+// extractFileFromTar extracts a single file from a tar archive.
+func (m *CFSTManager) extractFileFromTar(tr *tar.Reader, destPath string, perm os.FileMode) error {
+	// Ensure directory exists
+	if err := utils.EnsureDir(filepath.Dir(destPath)); err != nil {
+		return fmt.Errorf("failed to create directory: %w", err)
+	}
+
+	// Create temporary file
+	tmpPath := destPath + ".tmp"
+	outFile, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, perm)
+	if err != nil {
+		return fmt.Errorf("failed to create file: %w", err)
+	}
+
+	if _, err := io.Copy(outFile, tr); err != nil {
+		outFile.Close()
+		os.Remove(tmpPath)
+		return fmt.Errorf("failed to write file: %w", err)
+	}
+	outFile.Close()
+
+	// Rename to final path
+	if err := os.Rename(tmpPath, destPath); err != nil {
+		os.Remove(tmpPath)
+		return fmt.Errorf("failed to install file: %w", err)
+	}
+
+	return nil
 }
 
 // parseResultFile parses the CFST result CSV file.
