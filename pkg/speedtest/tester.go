@@ -29,17 +29,25 @@ type Result struct {
 
 // Tester implements SpeedTester using the CFST binary.
 type Tester struct {
-	manager  *CFSTManager
-	args     []string
-	stateDir string
+	manager   *CFSTManager
+	args      []string
+	stateDir  string
+	blacklist *Blacklist
 }
 
 // NewTester creates a new speed tester.
 func NewTester(manager *CFSTManager, args []string, stateDir string) *Tester {
+	blacklist := NewBlacklist(stateDir)
+	// Load existing blacklist
+	if err := blacklist.Load(); err != nil {
+		fmt.Printf("Warning: failed to load blacklist: %v\n", err)
+	}
+
 	return &Tester{
-		manager:  manager,
-		args:     args,
-		stateDir: stateDir,
+		manager:   manager,
+		args:      args,
+		stateDir:  stateDir,
+		blacklist: blacklist,
 	}
 }
 
@@ -79,8 +87,15 @@ func (t *Tester) GetValidFastestIP(ctx context.Context, domain string, maxRetrie
 			return "", err
 		}
 
+		// Filter out blacklisted IPs
+		originalCount := len(results)
+		results = t.blacklist.FilterResults(results)
+		if filteredCount := originalCount - len(results); filteredCount > 0 {
+			fmt.Printf("Filtered out %d blacklisted IPs (%d remaining)\n", filteredCount, len(results))
+		}
+
 		if len(results) == 0 {
-			return "", fmt.Errorf("no IPs found in speed test results")
+			return "", fmt.Errorf("no valid IPs found after blacklist filtering")
 		}
 
 		// Try each IP in order until we find one that works
@@ -90,13 +105,20 @@ func (t *Tester) GetValidFastestIP(ctx context.Context, domain string, maxRetrie
 				fmt.Printf("IP %s validated successfully\n", result.IP)
 				return result.IP, nil
 			}
-			fmt.Printf("IP %s failed validation, trying next...\n", result.IP)
+
+			// Validation failed - add to blacklist permanently
+			fmt.Printf("IP %s failed validation, adding to permanent blacklist\n", result.IP)
+			t.blacklist.Add(result.IP, domain, "Failed validation")
+			// Save blacklist immediately
+			if err := t.blacklist.Save(); err != nil {
+				fmt.Printf("Warning: failed to save blacklist: %v\n", err)
+			}
 		}
 
 		fmt.Printf("All IPs from this run failed validation\n")
 	}
 
-	return "", fmt.Errorf("no valid IP found after %d retries", maxRetries)
+	return "", fmt.Errorf("no valid IP found after %d retries (blacklisted %d IPs)", maxRetries, t.blacklist.Count())
 }
 
 // ValidateIP checks if an IP can successfully connect to the given domain via HTTPS.
