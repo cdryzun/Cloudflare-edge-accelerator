@@ -1,0 +1,14 @@
+{
+  "filePath": ".spec-workflow/specs/cloudflare-edge-accelerator/requirements.md",
+  "currentVersion": 1,
+  "snapshots": [
+    {
+      "version": 1,
+      "filename": "snapshot-001.json",
+      "timestamp": "2026-01-14T06:41:36.445Z",
+      "trigger": "initial",
+      "approvalId": "approval_1768372896440_chwph0ko0",
+      "approvalTitle": "Requirements Document - Cloudflare Edge Accelerator"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "filePath": ".spec-workflow/specs/cloudflare-edge-accelerator/design.md",
+  "currentVersion": 1,
+  "snapshots": [
+    {
+      "version": 1,
+      "filename": "snapshot-001.json",
+      "timestamp": "2026-01-14T06:47:29.622Z",
+      "trigger": "initial",
+      "approvalId": "approval_1768373249620_xw3josj4t",
+      "approvalTitle": "设计文档 - Cloudflare Edge Accelerator"
+    }
+  ]
+}
