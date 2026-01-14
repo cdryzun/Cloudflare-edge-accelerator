@@ -28,7 +28,7 @@ func main() {
 	var (
 		configFile       = flag.String("config", "", "Path to configuration file")
 		domainsFlag      = flag.String("domains", "", "Comma-separated list of domains")
-		cronFlag         = flag.String("cron", "", "Cron schedule (e.g., '*/30 * * * *')")
+		cronFlag         = flag.String("cron", "", "Cron schedule (e.g., '0 */2 * * *')")
 		runOnce          = flag.Bool("once", false, "Run optimization once and exit")
 		showVersion      = flag.Bool("version", false, "Show version and exit")
 		showHelp         = flag.Bool("help", false, "Show help message")
@@ -216,7 +216,7 @@ Usage:
 Options:
   -config string     Path to YAML configuration file
   -domains string    Comma-separated list of domains to accelerate
-  -cron string       Cron schedule (default: "*/30 * * * *")
+  -cron string       Cron schedule (default: "0 */2 * * *")
   -once              Run optimization once and exit
   -install           安装为 systemd 服务
   -uninstall         卸载 systemd 服务

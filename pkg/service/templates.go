@@ -117,7 +117,7 @@ func createEnvFile(config *InstallConfig) error {
 
 	cronSchedule := config.Env["CEA_CRON_SCHEDULE"]
 	if cronSchedule == "" {
-		cronSchedule = "# CEA_CRON_SCHEDULE=\"*/30 * * * *\""
+		cronSchedule = "# CEA_CRON_SCHEDULE=\"0 */2 * * *\""
 	} else {
 		cronSchedule = fmt.Sprintf("CEA_CRON_SCHEDULE=\"%s\"", cronSchedule)
 	}

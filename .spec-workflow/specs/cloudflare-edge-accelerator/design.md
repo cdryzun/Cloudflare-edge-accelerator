@@ -360,7 +360,7 @@ scripts/
 CEA_DOMAINS="example.com,cdn.example.com"
 
 # Cron 调度表达式（默认每 30 分钟执行一次）
-CEA_CRON_SCHEDULE="*/30 * * * *"
+CEA_CRON_SCHEDULE="0 */2 * * *"
 
 # CFST 工具版本
 CEA_CFST_VERSION="v2.3.4"

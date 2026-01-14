@@ -51,7 +51,7 @@ This tool addresses the common need for optimizing access to Cloudflare-protecte
 #### Acceptance Criteria
 
 1. WHEN the service is started THEN it SHALL run as a daemon process in the background
-2. WHEN configured with a cron schedule (e.g., "*/30 * * * *" for every 30 minutes) THEN the system SHALL execute IP optimization tasks according to that schedule
+2. WHEN configured with a cron schedule (e.g., "0 */2 * * *" for every 30 minutes) THEN the system SHALL execute IP optimization tasks according to that schedule
 3. WHEN the daemon is running THEN it SHALL automatically restart after system reboots (via systemd or init.d configuration)
 4. WHEN the daemon encounters an error THEN it SHALL log the error and continue running
 5. WHEN the daemon process is stopped THEN it SHALL gracefully shut down without leaving orphaned processes

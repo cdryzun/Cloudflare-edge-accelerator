@@ -149,7 +149,7 @@ EOF
 # CEA_DOMAINS="example.com cdn.example.com"
 
 # Cron schedule (default: every 30 minutes)
-# CEA_CRON_SCHEDULE="*/30 * * * *"
+# CEA_CRON_SCHEDULE="0 */2 * * *"
 
 # Log level: debug, info, warn, error
 CEA_LOG_LEVEL=info

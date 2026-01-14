@@ -32,7 +32,7 @@ CEA_DOMAINS="example.com,cdn.example.com" sudo -E ./bin/cea -install
 
 ```bash
 export CEA_DOMAINS="example.com,cdn.example.com"
-export CEA_CRON_SCHEDULE="*/30 * * * *"  # 可选：每30分钟执行一次
+export CEA_CRON_SCHEDULE="0 */2 * * *"  # 可选：每2小时执行一次
 sudo -E ./bin/cea -install
 ```
 
@@ -86,7 +86,7 @@ Usage:
 Options:
   -config string     YAML 配置文件路径
   -domains string    需要加速的域名列表（逗号分隔）
-  -cron string       Cron 调度表达式（默认: "*/30 * * * *"）
+  -cron string       Cron 调度表达式（默认: "0 */2 * * *"）
   -once              执行一次优化后退出
   -install           安装为 systemd 服务
   -uninstall         卸载 systemd 服务
@@ -99,7 +99,7 @@ Options:
 | 变量名 | 说明 | 默认值 |
 |--------|------|--------|
 | `CEA_DOMAINS` | 需要加速的域名（逗号或空格分隔） | - |
-| `CEA_CRON_SCHEDULE` | Cron 调度表达式 | `*/30 * * * *` |
+| `CEA_CRON_SCHEDULE` | Cron 调度表达式 | `0 */2 * * *` |
 | `CEA_CFST_VERSION` | CloudflareSpeedTest 版本 | `v2.3.4` |
 | `CEA_CFST_BIN_PATH` | CFST 二进制文件路径 | `/usr/local/bin/cfst` |
 | `CEA_HOSTS_PATH` | hosts 文件路径 | `/etc/hosts` |
@@ -115,7 +115,7 @@ Options:
 ```bash
 # Cloudflare Edge Accelerator 配置
 CEA_DOMAINS="example.com,cdn.example.com"
-CEA_CRON_SCHEDULE="*/30 * * * *"
+CEA_CRON_SCHEDULE="0 */2 * * *"
 CEA_LOG_LEVEL=info
 CEA_LOG_FORMAT=json
 ```
@@ -126,7 +126,7 @@ CEA_LOG_FORMAT=json
 domains:
   - example.com
   - cdn.example.com
-cron_schedule: "*/30 * * * *"
+cron_schedule: "0 */2 * * *"
 log_level: info
 log_format: json
 ```

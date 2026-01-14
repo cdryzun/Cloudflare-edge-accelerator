@@ -38,7 +38,7 @@ type Config struct {
 func DefaultConfig() *Config {
 	return &Config{
 		Domains:      []string{},
-		CronSchedule: "*/30 * * * *",
+		CronSchedule: "0 */2 * * *",
 		CFSTVersion:  "v2.3.4",
 		CFSTBinPath:  "/var/lib/cea/cfst",
 		CFSTArgs:     []string{"-o", "result.csv"},
