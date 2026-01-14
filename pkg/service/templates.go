@@ -30,9 +30,9 @@ StandardError=journal
 EnvironmentFile=-{{.EnvFile}}
 
 # 安全设置
-# 使用 full 模式，只保护 /usr 和 /boot（允许写入 /etc 和 /var）
+# 使用 full 模式保护 /usr 和 /boot，显式允许写入 /etc 和 /var
 ProtectSystem=full
-ReadWritePaths=/usr/local/bin
+ReadWritePaths=/etc /var/lib/cea /usr/local/bin
 
 [Install]
 WantedBy=multi-user.target
@@ -67,8 +67,8 @@ CEA_STATE_DIR={{.StateDir}}
 # CFST 版本（默认：v2.3.4）
 # CEA_CFST_VERSION=v2.3.4
 
-# CFST 二进制路径（默认：/usr/local/bin/cfst）
-# CEA_CFST_BIN_PATH=/usr/local/bin/cfst
+# CFST 二进制路径（默认：/var/lib/cea/cfst）
+# CEA_CFST_BIN_PATH=/var/lib/cea/cfst
 
 # CFST 参数（可选）
 # 快速模式示例: CEA_CFST_ARGS="-n 100 -t 2 -dn 5 -dt 5"

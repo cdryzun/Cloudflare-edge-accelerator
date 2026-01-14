@@ -40,7 +40,7 @@ func DefaultConfig() *Config {
 		Domains:      []string{},
 		CronSchedule: "*/30 * * * *",
 		CFSTVersion:  "v2.3.4",
-		CFSTBinPath:  "/usr/local/bin/cfst",
+		CFSTBinPath:  "/var/lib/cea/cfst",
 		CFSTArgs:     []string{"-o", "result.csv"},
 		HostsPath:    "/etc/hosts",
 		BackupPath:   "/etc/hosts.cea.backup",

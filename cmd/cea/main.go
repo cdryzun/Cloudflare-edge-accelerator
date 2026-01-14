@@ -212,7 +212,7 @@ Environment Variables:
   CEA_DOMAINS        Domains to accelerate (comma or space separated)
   CEA_CRON_SCHEDULE  Cron schedule for optimization
   CEA_CFST_VERSION   CloudflareSpeedTest version (default: v2.3.4)
-  CEA_CFST_BIN_PATH  Path to CFST binary (default: /usr/local/bin/cfst)
+  CEA_CFST_BIN_PATH  Path to CFST binary (default: /var/lib/cea/cfst)
   CEA_HOSTS_PATH     Path to hosts file (default: /etc/hosts)
   CEA_BACKUP_PATH    Path for hosts backup (default: /etc/hosts.cea.backup)
   CEA_STATE_DIR      State directory (default: /var/lib/cea)
