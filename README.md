@@ -1,21 +1,168 @@
-# Cloudflare edge accelerator
+# Cloudflare Edge Accelerator
 
+一个基于 Go 实现的守护进程服务，通过自动发现和维护最快的 Cloudflare 边缘 IP 地址来优化对 Cloudflare 托管域名的访问。
 
-# 我想基于 Go lang 实现一个 CF 代理加速器。实现方式。
+## 功能特性
 
-1. 绑定需要监听的域名，或列表，可以支持绑定多个域名，并提取第一个调用 dns 查询获取到第一个域名的 ip 地址作为基础 IP 地址写入到 /etc/hosts 文件下。示例:
-a.com b.com , a.com dns 查询到 ip 为 `1.1.1.1`，检查 /etc/hosts 是否有对应域名记录，有则删除，没有则写入
+- 🚀 **自动优化** - 定期测试 Cloudflare IP 并自动更新到最快的节点
+- 🔄 **守护进程** - 支持 cron 调度的后台守护进程模式
+- 📦 **一键安装** - 支持一键安装脚本和 systemd 服务管理
+- 🔧 **灵活配置** - 支持环境变量、.env 文件和 YAML 配置
+- 🛡️ **安全可靠** - 原子文件操作、自动备份、优雅降级
+
+## 快速开始
+
+### 方式一：一键安装（推荐）
+
 ```bash
-cat /etc/hosts
-1.1.1.1 a.com b.com
+curl -L https://your-server/install.sh -o install.sh && chmod +x install.sh && \
+  env CEA_DOMAINS="example.com cdn.example.com" ./install.sh
 ```
-  1. 使用工具按照配置的定时周期定时执行该工具获取到最快的 IP 地址，更新到 `/etc/hosts` 中。`/root/go/src/gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/scripts/cfst_hosts.sh` 是一个 bash 脚本的实现。但是我需要转换为 golang 程序。`cfst` 程序可以通过 `https://github.com/XIU2/CloudflareSpeedTest/releases/download/v2.3.4/cfst_linux_amd64.tar.gz` 该连接进行下载。并安装，不需要没错多安装，且检测不存在时再安装。 `v2.3.4` 版本变更后，该程序需要可以识别并更新对应的 `cfst` 版本。
 
-3. 程序需要需要可以 daemon 守护进程自动按 cron 维护 /etc/hosts 。
+### 方式二：手动安装
 
-## 安装 & 使用
+1. 下载或编译二进制文件：
 
-1. 程序需要可以通过一键脚本安装 并配置服务自启动 & 环境变量的配置注入。示例:
-curl -L https://raw.githubusercontent.com/nezhahq/scripts/main/agent/install.sh -o install.sh && chmod +x install.sh && env NZ_SERVER=nezha.cpinnov.run:443 NZ_TLS=true NZ_CLIENT_SECRET=IZ0HD1BBEncHIe7lt1QtTgPgNBF3R4so ./install.sh
+```bash
+# 从源码编译
+git clone https://gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator.git
+cd cloudflare-edge-accelerator
+go build -o cea ./cmd/cea
+```
 
-注意: `install.sh` 同时需要具备一键卸载功能 
+2. 运行程序：
+
+```bash
+# 单次优化
+./cea -once -domains "example.com,cdn.example.com"
+
+# 守护进程模式
+./cea -domains "example.com,cdn.example.com"
+```
+
+## 使用方式
+
+### 命令行参数
+
+```
+Usage:
+  cea [options]
+
+Options:
+  -config string     YAML 配置文件路径
+  -domains string    需要加速的域名列表（逗号分隔）
+  -cron string       Cron 调度表达式（默认: "*/30 * * * *"）
+  -once              执行一次优化后退出
+  -version           显示版本信息
+  -help              显示帮助信息
+```
+
+### 环境变量
+
+| 变量名 | 说明 | 默认值 |
+|--------|------|--------|
+| `CEA_DOMAINS` | 需要加速的域名（逗号或空格分隔） | - |
+| `CEA_CRON_SCHEDULE` | Cron 调度表达式 | `*/30 * * * *` |
+| `CEA_CFST_VERSION` | CloudflareSpeedTest 版本 | `v2.3.4` |
+| `CEA_CFST_BIN_PATH` | CFST 二进制文件路径 | `/usr/local/bin/cfst` |
+| `CEA_HOSTS_PATH` | hosts 文件路径 | `/etc/hosts` |
+| `CEA_BACKUP_PATH` | hosts 备份路径 | `/etc/hosts.cea.backup` |
+| `CEA_STATE_DIR` | 状态目录 | `/var/lib/cea` |
+| `CEA_LOG_LEVEL` | 日志级别 (debug/info/warn/error) | `info` |
+| `CEA_LOG_FORMAT` | 日志格式 (text/json) | `json` |
+
+### 配置文件
+
+创建 `.env` 文件：
+
+```bash
+# Cloudflare Edge Accelerator 配置
+CEA_DOMAINS="example.com,cdn.example.com"
+CEA_CRON_SCHEDULE="*/30 * * * *"
+CEA_LOG_LEVEL=info
+CEA_LOG_FORMAT=json
+```
+
+或使用 YAML 配置文件：
+
+```yaml
+domains:
+  - example.com
+  - cdn.example.com
+cron_schedule: "*/30 * * * *"
+log_level: info
+log_format: json
+```
+
+## Systemd 服务管理
+
+```bash
+# 启动服务
+sudo systemctl start cea
+
+# 停止服务
+sudo systemctl stop cea
+
+# 查看状态
+sudo systemctl status cea
+
+# 查看日志
+journalctl -u cea -f
+
+# 设置开机启动
+sudo systemctl enable cea
+```
+
+## 卸载
+
+```bash
+sudo ./scripts/uninstall.sh
+```
+
+## 项目结构
+
+```
+.
+├── cmd/
+│   └── cea/
+│       └── main.go              # 程序入口
+├── pkg/
+│   ├── config/                  # 配置管理
+│   ├── daemon/                  # 守护进程控制
+│   ├── dns/                     # DNS 解析
+│   ├── hosts/                   # hosts 文件管理
+│   ├── optimizer/               # IP 优化编排
+│   └── speedtest/               # 速度测试集成
+├── internal/
+│   └── utils/                   # 内部工具函数
+├── scripts/
+│   ├── install.sh               # 安装脚本
+│   ├── uninstall.sh             # 卸载脚本
+│   └── cfst_hosts.sh            # 参考实现
+└── README.md
+```
+
+## 工作原理
+
+1. **初始化阶段**
+   - 加载配置（环境变量 > .env 文件 > YAML 配置 > 默认值）
+   - 检查并下载 CloudflareSpeedTest 工具
+
+2. **优化流程**
+   - 执行 CFST 获取最快的 Cloudflare IP
+   - 备份当前 hosts 文件
+   - 原子更新 hosts 文件中的域名映射
+   - 持久化状态信息
+
+3. **守护进程**
+   - 按 cron 表达式定期执行优化
+   - 支持优雅关闭和信号处理
+   - 错误自动恢复和重试
+
+## 致谢
+
+- [CloudflareSpeedTest](https://github.com/XIU2/CloudflareSpeedTest) - Cloudflare IP 测速工具
+
+## License
+
+MIT License
