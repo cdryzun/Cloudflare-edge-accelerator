@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/dns"
+	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/healthcheck"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/hosts"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/speedtest"
 )
@@ -32,15 +33,25 @@ type Status struct {
 	LastError    error
 }
 
+// HealthCheckConfig holds health check configuration.
+type HealthCheckConfig struct {
+	Enabled      bool
+	Timeout      time.Duration
+	Threshold    int // consecutive slow checks before optimization
+	RequestCount int
+}
+
 // Optimizer implements IPOptimizer.
 type Optimizer struct {
-	domains      []string
-	resolver     dns.DNSResolver
-	tester       speedtest.SpeedTester
-	hostsManager hosts.HostsManager
-	state        *State
-	logger       *slog.Logger
-	status       *Status
+	domains           []string
+	resolver          dns.DNSResolver
+	tester            speedtest.SpeedTester
+	hostsManager      hosts.HostsManager
+	state             *State
+	healthChecker     healthcheck.HealthChecker
+	healthCheckConfig *HealthCheckConfig
+	logger            *slog.Logger
+	status            *Status
 }
 
 // NewOptimizer creates a new IP optimizer.
@@ -50,16 +61,20 @@ func NewOptimizer(
 	tester speedtest.SpeedTester,
 	hostsManager hosts.HostsManager,
 	state *State,
+	healthChecker healthcheck.HealthChecker,
+	healthCheckConfig *HealthCheckConfig,
 	logger *slog.Logger,
 ) *Optimizer {
 	return &Optimizer{
-		domains:      domains,
-		resolver:     resolver,
-		tester:       tester,
-		hostsManager: hostsManager,
-		state:        state,
-		logger:       logger,
-		status:       &Status{},
+		domains:           domains,
+		resolver:          resolver,
+		tester:            tester,
+		hostsManager:      hostsManager,
+		state:             state,
+		healthChecker:     healthChecker,
+		healthCheckConfig: healthCheckConfig,
+		logger:            logger,
+		status:            &Status{},
 	}
 }
 
@@ -86,8 +101,36 @@ func (o *Optimizer) Optimize(ctx context.Context) error {
 	}
 	o.status.CurrentIP = currentIP
 
+	// Perform health check if current IP exists and health check is enabled
+	if currentIP != "" && o.healthCheckConfig.Enabled {
+		o.logger.Info("[1.5/4] 执行当前 IP 健康检查...")
+
+		shouldSkipOptimization, err := o.performHealthCheck(ctx, currentIP)
+		if err != nil {
+			o.logger.Warn("健康检查失败", "error", err)
+			// Continue with optimization on health check failure
+		} else if shouldSkipOptimization {
+			o.logger.Info("✓ 当前 IP 健康，跳过本次优化")
+			o.status.LastOptimize = time.Now()
+
+			// Reset slow check counter and save state
+			if o.state != nil {
+				o.state.ResetSlowCheckCounter()
+				if err := o.state.Save(); err != nil {
+					o.logger.Warn("状态保存失败", "error", err)
+				}
+			}
+
+			return nil
+		}
+
+		o.logger.Info("当前 IP 响应慢，继续执行优化流程",
+			"consecutive_slow_checks", o.state.ConsecutiveSlowChecks,
+			"threshold", o.healthCheckConfig.Threshold,
+		)
+	}
+
 	// Run speed test to find fastest IP with validation
-	o.logger.Info("")
 	o.logger.Info("[2/4] 执行 Cloudflare IP 速度测试...")
 	o.logger.Info("正在扫描最优 Cloudflare 边缘节点，这可能需要 1-3 分钟")
 	o.logger.Info("扫描过程中会测试大量 IP 地址的延迟和下载速度")
@@ -104,7 +147,6 @@ func (o *Optimizer) Optimize(ctx context.Context) error {
 	o.logger.Info("✓ 速度测试完成", "最优IP", fastestIP, "验证域名", validationDomain)
 
 	// Check if IP changed
-	o.logger.Info("")
 	o.logger.Info("[3/4] 检查 IP 是否需要更新...")
 	if currentIP == fastestIP {
 		o.logger.Info("✓ IP 未发生变化，无需更新", "ip", currentIP)
@@ -124,7 +166,6 @@ func (o *Optimizer) Optimize(ctx context.Context) error {
 	}
 
 	// Update hosts file
-	o.logger.Info("")
 	o.logger.Info("[4/4] 更新 hosts 文件...")
 	if err := o.hostsManager.UpdateDomains(o.domains, fastestIP); err != nil {
 		o.status.ErrorCount++
@@ -138,6 +179,8 @@ func (o *Optimizer) Optimize(ctx context.Context) error {
 		o.state.CurrentIP = fastestIP
 		o.state.PreviousIP = currentIP
 		o.state.LastUpdate = time.Now()
+		// Reset slow check counter after successful optimization
+		o.state.ResetSlowCheckCounter()
 		if err := o.state.Save(); err != nil {
 			o.logger.Warn("状态保存失败", "error", err)
 		} else {
@@ -152,7 +195,6 @@ func (o *Optimizer) Optimize(ctx context.Context) error {
 	o.status.ErrorCount = 0
 	o.status.LastError = nil
 
-	o.logger.Info("")
 	o.logger.Info("========================================")
 	o.logger.Info("✓ IP 优选流程完成！")
 	o.logger.Info("旧 IP", "ip", currentIP)
@@ -166,4 +208,96 @@ func (o *Optimizer) Optimize(ctx context.Context) error {
 // GetStatus returns the current optimization status.
 func (o *Optimizer) GetStatus() *Status {
 	return o.status
+}
+
+// performHealthCheck performs a health check on the current IP.
+// Returns true if optimization should be skipped (IP is healthy).
+func (o *Optimizer) performHealthCheck(ctx context.Context, currentIP string) (bool, error) {
+	// Use first domain for health check
+	testDomain := o.domains[0]
+
+	o.logger.Info("正在测试当前 IP 响应时间",
+		"ip", currentIP,
+		"domain", testDomain,
+		"request_count", o.healthCheckConfig.RequestCount,
+		"timeout", o.healthCheckConfig.Timeout,
+	)
+
+	avgResponseTime, err := o.healthChecker.CheckIP(
+		ctx,
+		currentIP,
+		testDomain,
+		o.healthCheckConfig.RequestCount,
+		o.healthCheckConfig.Timeout,
+	)
+
+	if err != nil {
+		o.logger.Warn("健康检查请求失败", "error", err)
+
+		// Health check failed - increment counter and record
+		if o.state != nil {
+			o.state.IncrementSlowCheckCounter()
+			o.state.RecordHealthCheck("failed", 0)
+
+			if o.state.ConsecutiveSlowChecks >= o.healthCheckConfig.Threshold {
+				o.logger.Info("健康检查连续失败，触发优化",
+					"consecutive_failures", o.state.ConsecutiveSlowChecks,
+				)
+				return false, nil // Don't skip - trigger optimization
+			}
+		}
+
+		return true, err // Skip optimization but return error
+	}
+
+	o.logger.Info("健康检查完成",
+		"avg_response_time_ms", avgResponseTime.Milliseconds(),
+		"timeout_threshold_ms", o.healthCheckConfig.Timeout.Milliseconds(),
+	)
+
+	// Check if response time exceeds threshold
+	if avgResponseTime > o.healthCheckConfig.Timeout {
+		o.logger.Warn("当前 IP 响应时间超过阈值",
+			"avg_response_time_ms", avgResponseTime.Milliseconds(),
+			"threshold_ms", o.healthCheckConfig.Timeout.Milliseconds(),
+		)
+
+		// Increment slow check counter
+		if o.state != nil {
+			o.state.IncrementSlowCheckCounter()
+			o.state.RecordHealthCheck("slow", avgResponseTime)
+			if err := o.state.Save(); err != nil {
+				o.logger.Warn("状态保存失败", "error", err)
+			}
+
+			// Check if we've reached threshold
+			if o.state.ConsecutiveSlowChecks >= o.healthCheckConfig.Threshold {
+				o.logger.Info("连续慢速检查次数达到阈值，触发优化",
+					"consecutive_slow_checks", o.state.ConsecutiveSlowChecks,
+					"threshold", o.healthCheckConfig.Threshold,
+				)
+				return false, nil // Don't skip - trigger optimization
+			}
+
+			o.logger.Info("连续慢速检查次数未达到阈值，跳过优化",
+				"consecutive_slow_checks", o.state.ConsecutiveSlowChecks,
+				"threshold", o.healthCheckConfig.Threshold,
+			)
+		}
+
+		return true, nil // Skip optimization for now
+	}
+
+	// IP is healthy - reset counter
+	o.logger.Info("✓ 当前 IP 响应正常", "avg_response_time_ms", avgResponseTime.Milliseconds())
+
+	if o.state != nil {
+		o.state.ResetSlowCheckCounter()
+		o.state.RecordHealthCheck("healthy", avgResponseTime)
+		if err := o.state.Save(); err != nil {
+			o.logger.Warn("状态保存失败", "error", err)
+		}
+	}
+
+	return true, nil // Skip optimization - IP is healthy
 }

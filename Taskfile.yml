@@ -1,0 +1,345 @@
+version: '3'
+
+vars:
+  BINARY_NAME: cea
+  MAIN_PATH: ./cmd/cea
+  BUILD_DIR: .
+  INSTALL_DIR: /usr/local/bin
+  CONFIG_DIR: /etc/cea
+  STATE_DIR: /var/lib/cea
+  SERVICE_NAME: cea.service
+
+tasks:
+  # ============================================================================
+  # Build Tasks
+  # ============================================================================
+
+  build:
+    desc: Build the CEA binary
+    cmds:
+      - go build -o {{.BUILD_DIR}}/{{.BINARY_NAME}} {{.MAIN_PATH}}
+    sources:
+      - "**/*.go"
+      - go.mod
+      - go.sum
+    generates:
+      - "{{.BUILD_DIR}}/{{.BINARY_NAME}}"
+
+  build:release:
+    desc: Build the CEA binary with optimizations
+    cmds:
+      - go build -ldflags="-s -w" -trimpath -o {{.BUILD_DIR}}/{{.BINARY_NAME}} {{.MAIN_PATH}}
+    sources:
+      - "**/*.go"
+      - go.mod
+      - go.sum
+    generates:
+      - "{{.BUILD_DIR}}/{{.BINARY_NAME}}"
+
+  clean:
+    desc: Clean build artifacts
+    cmds:
+      - rm -f {{.BUILD_DIR}}/{{.BINARY_NAME}}
+      - go clean -cache -testcache -modcache
+
+  # ============================================================================
+  # Testing & Quality
+  # ============================================================================
+
+  test:
+    desc: Run tests
+    cmds:
+      - go test -v -race -coverprofile=coverage.out ./...
+
+  test:coverage:
+    desc: Run tests with coverage report
+    cmds:
+      - go test -v -race -coverprofile=coverage.out ./...
+      - go tool cover -html=coverage.out -o coverage.html
+      - echo "Coverage report generated at coverage.html"
+
+  fmt:
+    desc: Format Go code
+    cmds:
+      - go fmt ./...
+      - gofmt -s -w .
+
+  lint:
+    desc: Run linters
+    cmds:
+      - go vet ./...
+      - test -z "$(gofmt -l .)"
+
+  tidy:
+    desc: Tidy and verify dependencies
+    cmds:
+      - go mod tidy
+      - go mod verify
+
+  # ============================================================================
+  # Installation & Deployment
+  # ============================================================================
+
+  install:
+    desc: Build and install CEA service
+    deps: [build:release]
+    cmds:
+      - sudo bash scripts/install.sh
+    preconditions:
+      - sh: '[ -f scripts/install.sh ]'
+        msg: 'install.sh script not found'
+
+  uninstall:
+    desc: Uninstall CEA service
+    cmds:
+      - sudo bash scripts/uninstall.sh
+    preconditions:
+      - sh: '[ -f scripts/uninstall.sh ]'
+        msg: 'uninstall.sh script not found'
+
+  reinstall:
+    desc: Rebuild and reinstall CEA service
+    cmds:
+      - task: stop
+        ignore_error: true
+      - task: build:release
+      - task: deploy
+      - task: start
+
+  deploy:
+    desc: Deploy binary without full install (update only)
+    deps: [build:release]
+    cmds:
+      - sudo cp {{.BUILD_DIR}}/{{.BINARY_NAME}} {{.INSTALL_DIR}}/{{.BINARY_NAME}}
+      - sudo chmod +x {{.INSTALL_DIR}}/{{.BINARY_NAME}}
+
+  # ============================================================================
+  # Service Management
+  # ============================================================================
+
+  start:
+    desc: Start CEA service
+    cmds:
+      - sudo systemctl start {{.SERVICE_NAME}}
+      - echo "Service started. Use 'task status' to check status."
+
+  stop:
+    desc: Stop CEA service
+    cmds:
+      - sudo systemctl stop {{.SERVICE_NAME}}
+
+  restart:
+    desc: Restart CEA service
+    cmds:
+      - sudo systemctl restart {{.SERVICE_NAME}}
+      - echo "Service restarted. Use 'task logs' to view logs."
+
+  status:
+    desc: Show CEA service status
+    cmds:
+      - sudo systemctl status {{.SERVICE_NAME}} --no-pager
+
+  enable:
+    desc: Enable CEA service to start on boot
+    cmds:
+      - sudo systemctl enable {{.SERVICE_NAME}}
+
+  disable:
+    desc: Disable CEA service from starting on boot
+    cmds:
+      - sudo systemctl disable {{.SERVICE_NAME}}
+
+  logs:
+    desc: View CEA service logs (follow mode)
+    cmds:
+      - sudo journalctl -u {{.SERVICE_NAME}} -f
+
+  logs:all:
+    desc: View all CEA service logs
+    cmds:
+      - sudo journalctl -u {{.SERVICE_NAME}} --no-pager
+
+  logs:tail:
+    desc: View last 100 lines of CEA service logs
+    cmds:
+      - sudo journalctl -u {{.SERVICE_NAME}} -n 100 --no-pager
+
+  # ============================================================================
+  # Development
+  # ============================================================================
+
+  dev:
+    desc: Run CEA in development mode (with .env)
+    deps: [build]
+    cmds:
+      - |
+        if [ -f .env ]; then
+          set -a
+          source .env
+          set +a
+        fi
+        ./{{.BINARY_NAME}}
+    interactive: true
+
+  dev:watch:
+    desc: Watch for changes and rebuild (requires entr)
+    cmds:
+      - |
+        echo "Watching for changes... Press Ctrl+C to stop"
+        find . -name '*.go' | entr -r task build
+    preconditions:
+      - sh: command -v entr
+        msg: 'entr is not installed. Install with: apt-get install entr'
+
+  run:
+    desc: Build and run CEA directly
+    deps: [build]
+    cmds:
+      - ./{{.BINARY_NAME}}
+    interactive: true
+
+  # ============================================================================
+  # Configuration Management
+  # ============================================================================
+
+  config:edit:
+    desc: Edit CEA configuration file
+    cmds:
+      - sudo ${EDITOR:-vi} {{.CONFIG_DIR}}/cea.env
+
+  config:show:
+    desc: Show current configuration
+    cmds:
+      - |
+        if [ -f {{.CONFIG_DIR}}/cea.env ]; then
+          echo "Configuration ({{.CONFIG_DIR}}/cea.env):"
+          sudo cat {{.CONFIG_DIR}}/cea.env | grep -v '^#' | grep -v '^$'
+        else
+          echo "No configuration file found at {{.CONFIG_DIR}}/cea.env"
+        fi
+
+  config:validate:
+    desc: Validate configuration
+    cmds:
+      - |
+        if [ -f {{.CONFIG_DIR}}/cea.env ]; then
+          echo "Checking configuration..."
+          if grep -q "^CEA_DOMAINS=" {{.CONFIG_DIR}}/cea.env; then
+            echo "✓ CEA_DOMAINS is set"
+          else
+            echo "✗ CEA_DOMAINS is not set"
+          fi
+        else
+          echo "No configuration file found"
+        fi
+
+  # ============================================================================
+  # Utilities
+  # ============================================================================
+
+  deps:
+    desc: Download dependencies
+    cmds:
+      - go mod download
+
+  deps:upgrade:
+    desc: Upgrade all dependencies
+    cmds:
+      - go get -u ./...
+      - go mod tidy
+
+  check:
+    desc: Run all checks (fmt, lint, test)
+    cmds:
+      - task: fmt
+      - task: lint
+      - task: test
+
+  info:
+    desc: Show system information
+    cmds:
+      - |
+        echo "=== CEA System Information ==="
+        echo ""
+        echo "Binary:"
+        if [ -f {{.INSTALL_DIR}}/{{.BINARY_NAME}} ]; then
+          echo "  Path: {{.INSTALL_DIR}}/{{.BINARY_NAME}}"
+          echo "  Version: $({{.INSTALL_DIR}}/{{.BINARY_NAME}} --version 2>/dev/null || echo 'N/A')"
+          echo "  Size: $(du -h {{.INSTALL_DIR}}/{{.BINARY_NAME}} | cut -f1)"
+        else
+          echo "  Not installed"
+        fi
+        echo ""
+        echo "Service:"
+        if systemctl list-unit-files | grep -q {{.SERVICE_NAME}}; then
+          echo "  Status: $(systemctl is-active {{.SERVICE_NAME}})"
+          echo "  Enabled: $(systemctl is-enabled {{.SERVICE_NAME}})"
+        else
+          echo "  Not installed"
+        fi
+        echo ""
+        echo "Configuration:"
+        echo "  Config dir: {{.CONFIG_DIR}}"
+        echo "  State dir: {{.STATE_DIR}}"
+        if [ -f {{.CONFIG_DIR}}/cea.env ]; then
+          echo "  Config file: exists"
+        else
+          echo "  Config file: not found"
+        fi
+        echo ""
+        echo "Hosts file:"
+        if [ -f /etc/hosts.cea.backup ]; then
+          echo "  Backup: exists"
+          echo "  Backup date: $(stat -c %y /etc/hosts.cea.backup 2>/dev/null | cut -d. -f1)"
+        else
+          echo "  Backup: not found"
+        fi
+
+  hosts:show:
+    desc: Show current hosts file entries managed by CEA
+    cmds:
+      - |
+        echo "=== Hosts File Entries ==="
+        if grep -q "# Managed by CEA" /etc/hosts; then
+          grep -A 100 "# Managed by CEA" /etc/hosts | grep -B 1 "^#" | head -n -1
+        else
+          echo "No CEA-managed entries found"
+        fi
+
+  hosts:backup:
+    desc: Manually backup hosts file
+    cmds:
+      - sudo cp /etc/hosts /etc/hosts.cea.backup.$(date +%Y%m%d_%H%M%S)
+      - echo "Backup created at /etc/hosts.cea.backup.$(date +%Y%m%d_%H%M%S)"
+
+  # ============================================================================
+  # Quick Commands
+  # ============================================================================
+
+  quick:install:
+    desc: Quick install - build, install, and start
+    cmds:
+      - task: build:release
+      - task: install
+      - task: start
+      - task: logs:tail
+
+  quick:update:
+    desc: Quick update - rebuild, deploy, and restart
+    cmds:
+      - task: stop
+      - task: build:release
+      - task: deploy
+      - task: start
+      - sleep 2
+      - task: logs:tail
+
+  # ============================================================================
+  # Default Task
+  # ============================================================================
+
+  default:
+    desc: Show available tasks
+    cmds:
+      - task --list
+    silent: true

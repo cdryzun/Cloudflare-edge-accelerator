@@ -75,7 +75,7 @@ func (s *CronScheduler) Start(ctx context.Context) error {
 	s.mu.Unlock()
 
 	s.cron.Start()
-	s.logger.Info("Scheduler started", "next_run", s.NextRun())
+	s.logger.Info("Scheduler started", "next_run", s.NextRun().Format(time.RFC3339))
 
 	// Wait for context cancellation
 	<-ctx.Done()

@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/internal/utils"
 	"gopkg.in/yaml.v3"
@@ -32,6 +34,12 @@ type Config struct {
 	// Logging configuration
 	LogLevel  string `yaml:"log_level" env:"CEA_LOG_LEVEL"`
 	LogFormat string `yaml:"log_format" env:"CEA_LOG_FORMAT"`
+
+	// Health check configuration
+	HealthCheckEnabled      bool          `yaml:"health_check_enabled" env:"CEA_HEALTH_CHECK_ENABLED"`
+	HealthCheckTimeout      time.Duration `yaml:"health_check_timeout" env:"CEA_HEALTH_CHECK_TIMEOUT"`
+	HealthCheckThreshold    int           `yaml:"health_check_threshold" env:"CEA_HEALTH_CHECK_THRESHOLD"`
+	HealthCheckRequestCount int           `yaml:"health_check_request_count" env:"CEA_HEALTH_CHECK_REQUEST_COUNT"`
 }
 
 // DefaultConfig returns a Config with default values.
@@ -47,6 +55,10 @@ func DefaultConfig() *Config {
 		StateDir:     "/var/lib/cea",
 		LogLevel:     "info",
 		LogFormat:    "json",
+		HealthCheckEnabled:      true,
+		HealthCheckTimeout:      1 * time.Second,
+		HealthCheckThreshold:    3,
+		HealthCheckRequestCount: 3,
 	}
 }
 
@@ -123,6 +135,25 @@ func (c *Config) loadFromEnv() {
 	if v := os.Getenv("CEA_LOG_FORMAT"); v != "" {
 		c.LogFormat = v
 	}
+	// Health check configuration
+	if v := os.Getenv("CEA_HEALTH_CHECK_ENABLED"); v != "" {
+		c.HealthCheckEnabled = v == "true" || v == "1"
+	}
+	if v := os.Getenv("CEA_HEALTH_CHECK_TIMEOUT"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil {
+			c.HealthCheckTimeout = d
+		}
+	}
+	if v := os.Getenv("CEA_HEALTH_CHECK_THRESHOLD"); v != "" {
+		if i, err := strconv.Atoi(v); err == nil {
+			c.HealthCheckThreshold = i
+		}
+	}
+	if v := os.Getenv("CEA_HEALTH_CHECK_REQUEST_COUNT"); v != "" {
+		if i, err := strconv.Atoi(v); err == nil {
+			c.HealthCheckRequestCount = i
+		}
+	}
 }
 
 // Validate validates the configuration.
@@ -149,6 +180,17 @@ func (c *Config) Validate() error {
 	validLogFormats := map[string]bool{"text": true, "json": true}
 	if !validLogFormats[strings.ToLower(c.LogFormat)] {
 		return fmt.Errorf("invalid log format: %s (must be text or json)", c.LogFormat)
+	}
+
+	// Validate health check settings
+	if c.HealthCheckThreshold < 1 {
+		return fmt.Errorf("health check threshold must be at least 1")
+	}
+	if c.HealthCheckRequestCount < 1 {
+		return fmt.Errorf("health check request count must be at least 1")
+	}
+	if c.HealthCheckTimeout < 100*time.Millisecond {
+		return fmt.Errorf("health check timeout must be at least 100ms")
 	}
 
 	return nil

@@ -15,6 +15,7 @@ import (
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/config"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/daemon"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/dns"
+	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/healthcheck"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/hosts"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/optimizer"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/service"
@@ -123,6 +124,17 @@ func main() {
 		logger.Warn("Failed to load state", "error", err)
 	}
 
+	// Create health checker
+	healthChecker := healthcheck.NewChecker(logger)
+
+	// Create health check config from main config
+	healthCheckConfig := &optimizer.HealthCheckConfig{
+		Enabled:      cfg.HealthCheckEnabled,
+		Timeout:      cfg.HealthCheckTimeout,
+		Threshold:    cfg.HealthCheckThreshold,
+		RequestCount: cfg.HealthCheckRequestCount,
+	}
+
 	// Create optimizer
 	opt := optimizer.NewOptimizer(
 		cfg.Domains,
@@ -130,6 +142,8 @@ func main() {
 		tester,
 		hostsManager,
 		state,
+		healthChecker,
+		healthCheckConfig,
 		logger,
 	)
 
@@ -224,15 +238,19 @@ Options:
   -help              Show this help message
 
 Environment Variables:
-  CEA_DOMAINS        Domains to accelerate (comma or space separated)
-  CEA_CRON_SCHEDULE  Cron schedule for optimization
-  CEA_CFST_VERSION   CloudflareSpeedTest version (default: v2.3.4)
-  CEA_CFST_BIN_PATH  Path to CFST binary (default: /var/lib/cea/cfst)
-  CEA_HOSTS_PATH     Path to hosts file (default: /etc/hosts)
-  CEA_BACKUP_PATH    Path for hosts backup (default: /etc/hosts.cea.backup)
-  CEA_STATE_DIR      State directory (default: /var/lib/cea)
-  CEA_LOG_LEVEL      Log level: debug, info, warn, error (default: info)
-  CEA_LOG_FORMAT     Log format: text, json (default: json)
+  CEA_DOMAINS                      Domains to accelerate (comma or space separated)
+  CEA_CRON_SCHEDULE                Cron schedule for optimization
+  CEA_CFST_VERSION                 CloudflareSpeedTest version (default: v2.3.4)
+  CEA_CFST_BIN_PATH                Path to CFST binary (default: /var/lib/cea/cfst)
+  CEA_HOSTS_PATH                   Path to hosts file (default: /etc/hosts)
+  CEA_BACKUP_PATH                  Path for hosts backup (default: /etc/hosts.cea.backup)
+  CEA_STATE_DIR                    State directory (default: /var/lib/cea)
+  CEA_LOG_LEVEL                    Log level: debug, info, warn, error (default: info)
+  CEA_LOG_FORMAT                   Log format: text, json (default: json)
+  CEA_HEALTH_CHECK_ENABLED         Enable health check (default: true)
+  CEA_HEALTH_CHECK_TIMEOUT         Health check timeout threshold (default: 1s)
+  CEA_HEALTH_CHECK_THRESHOLD       Consecutive slow checks before optimization (default: 3)
+  CEA_HEALTH_CHECK_REQUEST_COUNT   Requests per health check (default: 3)
 
 Examples:
   # Run with domains from environment
@@ -326,6 +344,10 @@ func loadCurrentEnv() map[string]string {
 		"CEA_CFST_VERSION",
 		"CEA_LOG_LEVEL",
 		"CEA_LOG_FORMAT",
+		"CEA_HEALTH_CHECK_ENABLED",
+		"CEA_HEALTH_CHECK_TIMEOUT",
+		"CEA_HEALTH_CHECK_THRESHOLD",
+		"CEA_HEALTH_CHECK_REQUEST_COUNT",
 	}
 
 	fmt.Println("")

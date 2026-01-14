@@ -13,10 +13,14 @@ import (
 
 // State represents the persistent state of the optimizer.
 type State struct {
-	CurrentIP  string    `json:"current_ip"`
-	PreviousIP string    `json:"previous_ip"`
-	LastUpdate time.Time `json:"last_update"`
-	path       string
+	CurrentIP             string        `json:"current_ip"`
+	PreviousIP            string        `json:"previous_ip"`
+	LastUpdate            time.Time     `json:"last_update"`
+	ConsecutiveSlowChecks int           `json:"consecutive_slow_checks"`
+	LastHealthCheck       time.Time     `json:"last_health_check"`
+	LastHealthCheckResult string        `json:"last_health_check_result"` // "healthy", "slow", "failed"
+	LastHealthCheckAvgRT  time.Duration `json:"last_health_check_avg_rt"`
+	path                  string
 }
 
 // NewState creates a new state manager.
@@ -57,4 +61,21 @@ func (s *State) Save() error {
 	}
 
 	return utils.AtomicWrite(s.path, data, 0644)
+}
+
+// ResetSlowCheckCounter resets the consecutive slow checks counter.
+func (s *State) ResetSlowCheckCounter() {
+	s.ConsecutiveSlowChecks = 0
+}
+
+// IncrementSlowCheckCounter increments the consecutive slow checks counter.
+func (s *State) IncrementSlowCheckCounter() {
+	s.ConsecutiveSlowChecks++
+}
+
+// RecordHealthCheck records the result of a health check.
+func (s *State) RecordHealthCheck(result string, avgResponseTime time.Duration) {
+	s.LastHealthCheck = time.Now()
+	s.LastHealthCheckResult = result
+	s.LastHealthCheckAvgRT = avgResponseTime
 }
