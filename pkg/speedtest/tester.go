@@ -3,6 +3,10 @@ package speedtest
 
 import (
 	"context"
+	"crypto/tls"
+	"fmt"
+	"net"
+	"net/http"
 	"time"
 )
 
@@ -10,6 +14,9 @@ import (
 type SpeedTester interface {
 	// GetFastestIP returns the fastest Cloudflare IP address.
 	GetFastestIP(ctx context.Context) (string, error)
+
+	// GetValidFastestIP returns the fastest IP that is verified to work with the given domain.
+	GetValidFastestIP(ctx context.Context, domain string, maxRetries int) (string, error)
 }
 
 // Result represents a speed test result.
@@ -51,4 +58,88 @@ func (t *Tester) GetFastestIP(ctx context.Context) (string, error) {
 
 	// Parse results to get the fastest IP
 	return result.IP, nil
+}
+
+// GetValidFastestIP returns the fastest IP that is verified to work with the given domain.
+// It will retry up to maxRetries times if the selected IP is not reachable.
+func (t *Tester) GetValidFastestIP(ctx context.Context, domain string, maxRetries int) (string, error) {
+	// Ensure CFST is installed
+	if err := t.manager.EnsureInstalled(ctx); err != nil {
+		return "", err
+	}
+
+	for attempt := 0; attempt <= maxRetries; attempt++ {
+		if attempt > 0 {
+			fmt.Printf("Retry %d/%d: Running speed test again...\n", attempt, maxRetries)
+		}
+
+		// Execute CFST and get all results
+		results, err := t.manager.ExecuteAll(ctx, t.args)
+		if err != nil {
+			return "", err
+		}
+
+		if len(results) == 0 {
+			return "", fmt.Errorf("no IPs found in speed test results")
+		}
+
+		// Try each IP in order until we find one that works
+		for _, result := range results {
+			fmt.Printf("Validating IP %s for domain %s...\n", result.IP, domain)
+			if ValidateIP(ctx, result.IP, domain, 443, 10*time.Second) {
+				fmt.Printf("IP %s validated successfully\n", result.IP)
+				return result.IP, nil
+			}
+			fmt.Printf("IP %s failed validation, trying next...\n", result.IP)
+		}
+
+		fmt.Printf("All IPs from this run failed validation\n")
+	}
+
+	return "", fmt.Errorf("no valid IP found after %d retries", maxRetries)
+}
+
+// ValidateIP checks if an IP can successfully connect to the given domain via HTTPS.
+func ValidateIP(ctx context.Context, ip, domain string, port int, timeout time.Duration) bool {
+	// Create a custom dialer that connects to the specific IP
+	dialer := &net.Dialer{
+		Timeout: timeout,
+	}
+
+	// Create custom transport that uses our IP but sends the correct Host header
+	transport := &http.Transport{
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			// Replace the address with our IP
+			return dialer.DialContext(ctx, network, fmt.Sprintf("%s:%d", ip, port))
+		},
+		TLSClientConfig: &tls.Config{
+			ServerName: domain, // SNI
+		},
+		DisableKeepAlives: true,
+	}
+
+	client := &http.Client{
+		Transport: transport,
+		Timeout:   timeout,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse // Don't follow redirects
+		},
+	}
+
+	// Create request with correct Host header
+	url := fmt.Sprintf("https://%s:%d/", domain, port)
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, url, nil)
+	if err != nil {
+		return false
+	}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+
+	// Any response (even 4xx) means the connection works
+	// We just need to verify TLS handshake and connection succeed
+	return true
 }

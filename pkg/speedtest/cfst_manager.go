@@ -443,8 +443,80 @@ func (m *CFSTManager) extractFileFromTar(tr *tar.Reader, destPath string, perm o
 	return nil
 }
 
-// parseResultFile parses the CFST result CSV file.
+// ExecuteAll runs the CFST binary and returns all results.
+func (m *CFSTManager) ExecuteAll(ctx context.Context, args []string) ([]Result, error) {
+	if !utils.FileExists(m.binPath) {
+		return nil, fmt.Errorf("CFST binary not found at %s", m.binPath)
+	}
+
+	// Create a timeout context
+	ctx, cancel := context.WithTimeout(ctx, m.timeout)
+	defer cancel()
+
+	// Prepare result file path
+	resultFile := filepath.Join(m.resultDir, "result.csv")
+
+	// Build args with output file
+	execArgs := make([]string, 0, len(args)+2)
+	hasOutputFlag := false
+	for i, arg := range args {
+		if arg == "-o" && i+1 < len(args) {
+			hasOutputFlag = true
+			execArgs = append(execArgs, arg, resultFile)
+			continue
+		}
+		if i > 0 && args[i-1] == "-o" {
+			continue
+		}
+		execArgs = append(execArgs, arg)
+	}
+
+	if !hasOutputFlag {
+		execArgs = append(execArgs, "-o", resultFile)
+	}
+
+	// Add ip.txt path if not specified
+	hasIPFlag := false
+	for _, arg := range execArgs {
+		if arg == "-f" || arg == "-ip" {
+			hasIPFlag = true
+			break
+		}
+	}
+	if !hasIPFlag {
+		ipFile := filepath.Join(m.stateDir, "ip.txt")
+		if utils.FileExists(ipFile) {
+			execArgs = append(execArgs, "-f", ipFile)
+		}
+	}
+
+	// Execute in state directory
+	cmd := exec.CommandContext(ctx, m.binPath, execArgs...)
+	cmd.Dir = m.stateDir
+
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return nil, fmt.Errorf("CFST execution failed: %w, output: %s", err, string(output))
+	}
+
+	// Parse all results
+	return m.parseAllResults(resultFile)
+}
+
+// parseResultFile parses the CFST result CSV file (returns first result only).
 func (m *CFSTManager) parseResultFile(path string) (*Result, error) {
+	results, err := m.parseAllResults(path)
+	if err != nil {
+		return nil, err
+	}
+	if len(results) == 0 {
+		return nil, fmt.Errorf("no results in result file")
+	}
+	return &results[0], nil
+}
+
+// parseAllResults parses all results from the CFST result CSV file.
+func (m *CFSTManager) parseAllResults(path string) ([]Result, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open result file: %w", err)
@@ -458,25 +530,32 @@ func (m *CFSTManager) parseResultFile(path string) (*Result, error) {
 		return nil, fmt.Errorf("result file is empty")
 	}
 
-	// Read first data line
-	if !scanner.Scan() {
-		return nil, fmt.Errorf("no results in result file")
+	var results []Result
+	for scanner.Scan() {
+		line := scanner.Text()
+		if line == "" {
+			continue
+		}
+
+		fields := strings.Split(line, ",")
+		if len(fields) < 1 {
+			continue
+		}
+
+		ip := strings.TrimSpace(fields[0])
+		if ip == "" {
+			continue
+		}
+
+		results = append(results, Result{
+			IP:        ip,
+			Timestamp: time.Now(),
+		})
 	}
 
-	line := scanner.Text()
-	fields := strings.Split(line, ",")
-
-	if len(fields) < 1 {
-		return nil, fmt.Errorf("invalid result format")
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("error reading result file: %w", err)
 	}
 
-	ip := strings.TrimSpace(fields[0])
-	if ip == "" {
-		return nil, fmt.Errorf("empty IP in result")
-	}
-
-	return &Result{
-		IP:        ip,
-		Timestamp: time.Now(),
-	}, nil
+	return results, nil
 }

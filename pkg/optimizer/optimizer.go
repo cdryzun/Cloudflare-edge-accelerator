@@ -79,16 +79,19 @@ func (o *Optimizer) Optimize(ctx context.Context) error {
 	}
 	o.status.CurrentIP = currentIP
 
-	// Run speed test to find fastest IP
-	o.logger.Info("Running speed test...")
-	fastestIP, err := o.tester.GetFastestIP(ctx)
+	// Run speed test to find fastest IP with validation
+	o.logger.Info("Running speed test with IP validation...")
+
+	// Use first domain for validation
+	validationDomain := o.domains[0]
+	fastestIP, err := o.tester.GetValidFastestIP(ctx, validationDomain, 3)
 	if err != nil {
 		o.status.ErrorCount++
 		o.status.LastError = err
 		return fmt.Errorf("speed test failed: %w", err)
 	}
 
-	o.logger.Info("Speed test complete", "fastest_ip", fastestIP)
+	o.logger.Info("Speed test complete", "fastest_ip", fastestIP, "validated_with", validationDomain)
 
 	// Check if IP changed
 	if currentIP == fastestIP {
