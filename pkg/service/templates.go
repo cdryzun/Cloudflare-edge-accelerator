@@ -29,11 +29,6 @@ StandardError=journal
 # 环境配置文件
 EnvironmentFile=-{{.EnvFile}}
 
-# 安全设置
-# 使用 full 模式保护 /usr 和 /boot，显式允许写入 /etc 和 /var
-ProtectSystem=full
-ReadWritePaths=/etc /var/lib/cea /usr/local/bin
-
 [Install]
 WantedBy=multi-user.target
 `
