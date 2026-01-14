@@ -70,17 +70,27 @@ func (o *Optimizer) Optimize(ctx context.Context) error {
 		o.status.Running = false
 	}()
 
-	o.logger.Info("Starting IP optimization", "domains", o.domains)
+	o.logger.Info("========================================")
+	o.logger.Info("开始 IP 优选流程", "domains", o.domains)
+	o.logger.Info("========================================")
 
 	// Get current IP from hosts file
+	o.logger.Info("[1/4] 读取当前 hosts 文件配置...")
 	currentIP, err := o.hostsManager.GetCurrentIP(o.domains)
 	if err != nil {
-		o.logger.Warn("Failed to get current IP from hosts", "error", err)
+		o.logger.Warn("无法从 hosts 文件读取当前 IP", "error", err)
+	} else if currentIP != "" {
+		o.logger.Info("当前 hosts 配置的 IP", "ip", currentIP)
+	} else {
+		o.logger.Info("hosts 文件中未配置任何 IP")
 	}
 	o.status.CurrentIP = currentIP
 
 	// Run speed test to find fastest IP with validation
-	o.logger.Info("Running speed test with IP validation...")
+	o.logger.Info("")
+	o.logger.Info("[2/4] 执行 Cloudflare IP 速度测试...")
+	o.logger.Info("正在扫描最优 Cloudflare 边缘节点，这可能需要 1-3 分钟")
+	o.logger.Info("扫描过程中会测试大量 IP 地址的延迟和下载速度")
 
 	// Use first domain for validation
 	validationDomain := o.domains[0]
@@ -88,32 +98,40 @@ func (o *Optimizer) Optimize(ctx context.Context) error {
 	if err != nil {
 		o.status.ErrorCount++
 		o.status.LastError = err
-		return fmt.Errorf("speed test failed: %w", err)
+		return fmt.Errorf("IP 优选失败: %w", err)
 	}
 
-	o.logger.Info("Speed test complete", "fastest_ip", fastestIP, "validated_with", validationDomain)
+	o.logger.Info("✓ 速度测试完成", "最优IP", fastestIP, "验证域名", validationDomain)
 
 	// Check if IP changed
+	o.logger.Info("")
+	o.logger.Info("[3/4] 检查 IP 是否需要更新...")
 	if currentIP == fastestIP {
-		o.logger.Info("IP unchanged, skipping update", "ip", currentIP)
+		o.logger.Info("✓ IP 未发生变化，无需更新", "ip", currentIP)
 		o.status.LastOptimize = time.Now()
 		return nil
 	}
 
+	o.logger.Info("检测到更优的 IP", "旧IP", currentIP, "新IP", fastestIP)
+
 	// Backup hosts file before modifying
-	o.logger.Info("Backing up hosts file...")
+	o.logger.Info("正在备份 hosts 文件...")
 	if err := o.hostsManager.Backup(); err != nil {
-		o.logger.Warn("Failed to backup hosts file", "error", err)
+		o.logger.Warn("hosts 文件备份失败", "error", err)
 		// Continue anyway - backup failure shouldn't block update
+	} else {
+		o.logger.Info("✓ hosts 文件已备份")
 	}
 
 	// Update hosts file
-	o.logger.Info("Updating hosts file", "old_ip", currentIP, "new_ip", fastestIP)
+	o.logger.Info("")
+	o.logger.Info("[4/4] 更新 hosts 文件...")
 	if err := o.hostsManager.UpdateDomains(o.domains, fastestIP); err != nil {
 		o.status.ErrorCount++
 		o.status.LastError = err
-		return fmt.Errorf("failed to update hosts: %w", err)
+		return fmt.Errorf("更新 hosts 文件失败: %w", err)
 	}
+	o.logger.Info("✓ hosts 文件更新成功")
 
 	// Save state
 	if o.state != nil {
@@ -121,7 +139,9 @@ func (o *Optimizer) Optimize(ctx context.Context) error {
 		o.state.PreviousIP = currentIP
 		o.state.LastUpdate = time.Now()
 		if err := o.state.Save(); err != nil {
-			o.logger.Warn("Failed to save state", "error", err)
+			o.logger.Warn("状态保存失败", "error", err)
+		} else {
+			o.logger.Info("✓ 状态已保存")
 		}
 	}
 
@@ -132,10 +152,13 @@ func (o *Optimizer) Optimize(ctx context.Context) error {
 	o.status.ErrorCount = 0
 	o.status.LastError = nil
 
-	o.logger.Info("IP optimization complete",
-		"old_ip", currentIP,
-		"new_ip", fastestIP,
-	)
+	o.logger.Info("")
+	o.logger.Info("========================================")
+	o.logger.Info("✓ IP 优选流程完成！")
+	o.logger.Info("旧 IP", "ip", currentIP)
+	o.logger.Info("新 IP", "ip", fastestIP)
+	o.logger.Info("已更新域名", "domains", o.domains)
+	o.logger.Info("========================================")
 
 	return nil
 }

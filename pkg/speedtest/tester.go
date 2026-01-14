@@ -78,47 +78,51 @@ func (t *Tester) GetValidFastestIP(ctx context.Context, domain string, maxRetrie
 
 	for attempt := 0; attempt <= maxRetries; attempt++ {
 		if attempt > 0 {
-			fmt.Printf("Retry %d/%d: Running speed test again...\n", attempt, maxRetries)
+			fmt.Printf("\n第 %d/%d 次重试：重新执行速度测试...\n", attempt, maxRetries)
 		}
 
 		// Execute CFST and get all results
+		fmt.Printf("正在执行 CloudflareSpeedTest 工具...\n")
 		results, err := t.manager.ExecuteAll(ctx, t.args)
 		if err != nil {
 			return "", err
 		}
+		fmt.Printf("✓ CFST 扫描完成，获得 %d 个候选 IP\n", len(results))
 
 		// Filter out blacklisted IPs
 		originalCount := len(results)
 		results = t.blacklist.FilterResults(results)
 		if filteredCount := originalCount - len(results); filteredCount > 0 {
-			fmt.Printf("Filtered out %d blacklisted IPs (%d remaining)\n", filteredCount, len(results))
+			fmt.Printf("已过滤 %d 个黑名单 IP（剩余 %d 个候选）\n", filteredCount, len(results))
 		}
 
 		if len(results) == 0 {
-			return "", fmt.Errorf("no valid IPs found after blacklist filtering")
+			return "", fmt.Errorf("过滤黑名单后无可用 IP")
 		}
 
 		// Try each IP in order until we find one that works
-		for _, result := range results {
-			fmt.Printf("Validating IP %s for domain %s...\n", result.IP, domain)
+		fmt.Printf("\n开始验证 IP 可用性（测试域名: %s）\n", domain)
+		for i, result := range results {
+			fmt.Printf("[%d/%d] 验证 IP: %s ... ", i+1, len(results), result.IP)
 			if ValidateIP(ctx, result.IP, domain, 443, 10*time.Second) {
-				fmt.Printf("IP %s validated successfully\n", result.IP)
+				fmt.Printf("✓ 通过\n")
+				fmt.Printf("\n✓ 找到可用的最优 IP: %s\n", result.IP)
 				return result.IP, nil
 			}
 
 			// Validation failed - add to blacklist permanently
-			fmt.Printf("IP %s failed validation, adding to permanent blacklist\n", result.IP)
+			fmt.Printf("✗ 失败（已加入黑名单）\n")
 			t.blacklist.Add(result.IP, domain, "Failed validation")
 			// Save blacklist immediately
 			if err := t.blacklist.Save(); err != nil {
-				fmt.Printf("Warning: failed to save blacklist: %v\n", err)
+				fmt.Printf("警告: 黑名单保存失败: %v\n", err)
 			}
 		}
 
-		fmt.Printf("All IPs from this run failed validation\n")
+		fmt.Printf("\n✗ 本轮所有 IP 验证均失败\n")
 	}
 
-	return "", fmt.Errorf("no valid IP found after %d retries (blacklisted %d IPs)", maxRetries, t.blacklist.Count())
+	return "", fmt.Errorf("尝试 %d 次后仍未找到可用 IP（已黑名单 %d 个）", maxRetries, t.blacklist.Count())
 }
 
 // ValidateIP checks if an IP can successfully connect to the given domain via HTTPS.

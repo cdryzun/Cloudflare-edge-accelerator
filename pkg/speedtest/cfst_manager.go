@@ -68,7 +68,7 @@ func (m *CFSTManager) EnsureInstalled(ctx context.Context) error {
 			data, err := os.ReadFile(versionFile)
 			if err == nil && strings.TrimSpace(string(data)) != m.version {
 				needDownload = true
-				fmt.Printf("CFST version changed from %s to %s, updating...\n", strings.TrimSpace(string(data)), m.version)
+				fmt.Printf("CFST 版本已更新（%s -> %s），正在下载...\n", strings.TrimSpace(string(data)), m.version)
 			}
 		} else {
 			// No version file, assume outdated
@@ -88,7 +88,7 @@ func (m *CFSTManager) EnsureInstalled(ctx context.Context) error {
 	// Save version file
 	versionFile := filepath.Join(m.stateDir, ".cfst_version")
 	if err := os.WriteFile(versionFile, []byte(m.version), 0644); err != nil {
-		fmt.Printf("Warning: failed to save version file: %v\n", err)
+		fmt.Printf("警告: 版本文件保存失败: %v\n", err)
 	}
 
 	return nil
@@ -180,7 +180,7 @@ func (m *CFSTManager) download(ctx context.Context) error {
 	// Determine download URL based on OS and architecture
 	url, isZip := m.getDownloadURL()
 
-	fmt.Printf("Downloading CFST from: %s\n", url)
+	fmt.Printf("正在下载 CFST 工具: %s\n", url)
 
 	// Download the archive
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
@@ -289,7 +289,7 @@ func (m *CFSTManager) extractZip(data []byte) error {
 			if err := m.extractFileFromZip(file, m.binPath, 0755); err != nil {
 				return err
 			}
-			fmt.Printf("CFST binary installed to: %s\n", m.binPath)
+			fmt.Printf("✓ CFST 二进制已安装到: %s\n", m.binPath)
 			foundBinary = true
 			continue
 		}
@@ -300,7 +300,7 @@ func (m *CFSTManager) extractZip(data []byte) error {
 			if err := m.extractFileFromZip(file, destPath, 0644); err != nil {
 				return err
 			}
-			fmt.Printf("CFST config file extracted to: %s\n", destPath)
+			fmt.Printf("✓ CFST 配置文件已提取到: %s\n", destPath)
 		}
 	}
 
@@ -391,7 +391,7 @@ func (m *CFSTManager) extractTarGz(r io.Reader) error {
 			if err := m.extractFileFromTar(tr, m.binPath, 0755); err != nil {
 				return err
 			}
-			fmt.Printf("CFST binary installed to: %s\n", m.binPath)
+			fmt.Printf("✓ CFST 二进制已安装到: %s\n", m.binPath)
 			foundBinary = true
 			continue
 		}
@@ -402,7 +402,7 @@ func (m *CFSTManager) extractTarGz(r io.Reader) error {
 			if err := m.extractFileFromTar(tr, destPath, 0644); err != nil {
 				return err
 			}
-			fmt.Printf("CFST config file extracted to: %s\n", destPath)
+			fmt.Printf("✓ CFST 配置文件已提取到: %s\n", destPath)
 		}
 	}
 
