@@ -38,6 +38,21 @@ func main() {
 
 	flag.Parse()
 
+	// Check for subcommand-style arguments (e.g., "cea install" or "cea uninstall")
+	args := flag.Args()
+	if len(args) > 0 {
+		switch args[0] {
+		case "install":
+			*installService = true
+		case "uninstall":
+			*uninstallService = true
+		case "help":
+			*showHelp = true
+		case "version":
+			*showVersion = true
+		}
+	}
+
 	if *showHelp {
 		printUsage()
 		os.Exit(0)
@@ -48,19 +63,19 @@ func main() {
 		os.Exit(0)
 	}
 
-	// Handle service installation
-	if *installService {
-		if err := handleInstall(); err != nil {
-			fmt.Fprintf(os.Stderr, "安装失败: %v\n", err)
+	// Handle service uninstallation (before install, no config needed)
+	if *uninstallService {
+		if err := handleUninstall(); err != nil {
+			fmt.Fprintf(os.Stderr, "卸载失败: %v\n", err)
 			os.Exit(1)
 		}
 		os.Exit(0)
 	}
 
-	// Handle service uninstallation
-	if *uninstallService {
-		if err := handleUninstall(); err != nil {
-			fmt.Fprintf(os.Stderr, "卸载失败: %v\n", err)
+	// Handle service installation
+	if *installService {
+		if err := handleInstall(); err != nil {
+			fmt.Fprintf(os.Stderr, "安装失败: %v\n", err)
 			os.Exit(1)
 		}
 		os.Exit(0)
@@ -230,21 +245,21 @@ Examples:
   # Run as daemon with custom schedule (every hour)
   cea -domains "example.com" -cron "0 * * * *"
 
-Service Management:
+Service Management (支持 -install 或 install 两种形式):
   # 方式 1: 内联环境变量安装（推荐）
-  CEA_DOMAINS="example.com cdn.example.com" sudo -E ./cea -install
+  CEA_DOMAINS="example.com cdn.example.com" sudo -E ./cea install
 
   # 方式 2: 先导出环境变量再安装
   export CEA_DOMAINS="example.com cdn.example.com"
-  sudo -E ./cea -install
+  sudo -E ./cea install
 
   # 方式 3: 安装后编辑配置文件
-  sudo ./cea -install
+  sudo ./cea install
   sudo vim /etc/cea/cea.env  # 设置 CEA_DOMAINS
   sudo systemctl start cea
 
   # 卸载服务
-  sudo ./cea -uninstall
+  sudo ./cea uninstall
 
   # 查看服务状态
   systemctl status cea
