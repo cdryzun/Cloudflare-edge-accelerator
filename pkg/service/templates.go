@@ -30,9 +30,9 @@ StandardError=journal
 EnvironmentFile=-{{.EnvFile}}
 
 # 安全设置
-NoNewPrivileges=false
-ProtectSystem=strict
-ReadWritePaths=/etc/hosts {{.StateDir}} {{.ConfigDir}}
+# 使用 full 模式，只保护 /usr 和 /boot（允许写入 /etc 和 /var）
+ProtectSystem=full
+ReadWritePaths=/usr/local/bin
 
 [Install]
 WantedBy=multi-user.target
