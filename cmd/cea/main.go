@@ -231,13 +231,22 @@ Examples:
   cea -domains "example.com" -cron "0 * * * *"
 
 Service Management:
-  # Install as systemd service (requires root)
-  sudo ./cea -install
+  # 方式 1: 内联环境变量安装（推荐）
+  CEA_DOMAINS="example.com cdn.example.com" sudo -E ./cea -install
 
-  # Uninstall service
+  # 方式 2: 先导出环境变量再安装
+  export CEA_DOMAINS="example.com cdn.example.com"
+  sudo -E ./cea -install
+
+  # 方式 3: 安装后编辑配置文件
+  sudo ./cea -install
+  sudo vim /etc/cea/cea.env  # 设置 CEA_DOMAINS
+  sudo systemctl start cea
+
+  # 卸载服务
   sudo ./cea -uninstall
 
-  # Check service status
+  # 查看服务状态
   systemctl status cea
 
 `, version)
@@ -289,12 +298,12 @@ func handleUninstall() error {
 func loadCurrentEnv() map[string]string {
 	env := make(map[string]string)
 
-	// Try to load from .env file
+	// Try to load from .env file in current directory
 	if _, err := os.Stat(".env"); err == nil {
 		config.LoadDotEnv(".env")
 	}
 
-	// Read key environment variables
+	// Read key environment variables from current shell
 	envVars := []string{
 		"CEA_DOMAINS",
 		"CEA_CRON_SCHEDULE",
@@ -304,10 +313,29 @@ func loadCurrentEnv() map[string]string {
 		"CEA_LOG_FORMAT",
 	}
 
+	fmt.Println("")
+	fmt.Println("正在读取环境配置...")
 	for _, key := range envVars {
 		if val := os.Getenv(key); val != "" {
 			env[key] = val
+			fmt.Printf("✓ 捕获到 %s\n", key)
 		}
+	}
+
+	if len(env) == 0 {
+		fmt.Println("⚠️  未检测到任何环境变量配置")
+		fmt.Println("")
+		fmt.Println("提示: 安装时可以通过以下方式设置配置：")
+		fmt.Println("  1. 内联环境变量（推荐）：")
+		fmt.Println("     CEA_DOMAINS=\"example.com\" sudo -E ./cea -install")
+		fmt.Println("")
+		fmt.Println("  2. 先导出再安装：")
+		fmt.Println("     export CEA_DOMAINS=\"example.com\"")
+		fmt.Println("     sudo -E ./cea -install")
+		fmt.Println("")
+		fmt.Println("  3. 安装后编辑配置文件：")
+		fmt.Println("     sudo vim /etc/cea/cea.env")
+		fmt.Println("     sudo systemctl start cea")
 	}
 
 	return env
