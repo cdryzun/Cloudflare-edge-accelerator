@@ -17,6 +17,7 @@ import (
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/dns"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/hosts"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/optimizer"
+	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/service"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/speedtest"
 )
 
@@ -25,12 +26,14 @@ const version = "1.0.0"
 func main() {
 	// Define command line flags
 	var (
-		configFile  = flag.String("config", "", "Path to configuration file")
-		domainsFlag = flag.String("domains", "", "Comma-separated list of domains")
-		cronFlag    = flag.String("cron", "", "Cron schedule (e.g., '*/30 * * * *')")
-		runOnce     = flag.Bool("once", false, "Run optimization once and exit")
-		showVersion = flag.Bool("version", false, "Show version and exit")
-		showHelp    = flag.Bool("help", false, "Show help message")
+		configFile       = flag.String("config", "", "Path to configuration file")
+		domainsFlag      = flag.String("domains", "", "Comma-separated list of domains")
+		cronFlag         = flag.String("cron", "", "Cron schedule (e.g., '*/30 * * * *')")
+		runOnce          = flag.Bool("once", false, "Run optimization once and exit")
+		showVersion      = flag.Bool("version", false, "Show version and exit")
+		showHelp         = flag.Bool("help", false, "Show help message")
+		installService   = flag.Bool("install", false, "安装为 systemd 服务")
+		uninstallService = flag.Bool("uninstall", false, "卸载 systemd 服务")
 	)
 
 	flag.Parse()
@@ -42,6 +45,24 @@ func main() {
 
 	if *showVersion {
 		fmt.Printf("Cloudflare Edge Accelerator v%s\n", version)
+		os.Exit(0)
+	}
+
+	// Handle service installation
+	if *installService {
+		if err := handleInstall(); err != nil {
+			fmt.Fprintf(os.Stderr, "安装失败: %v\n", err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+
+	// Handle service uninstallation
+	if *uninstallService {
+		if err := handleUninstall(); err != nil {
+			fmt.Fprintf(os.Stderr, "卸载失败: %v\n", err)
+			os.Exit(1)
+		}
 		os.Exit(0)
 	}
 
@@ -182,6 +203,8 @@ Options:
   -domains string    Comma-separated list of domains to accelerate
   -cron string       Cron schedule (default: "*/30 * * * *")
   -once              Run optimization once and exit
+  -install           安装为 systemd 服务
+  -uninstall         卸载 systemd 服务
   -version           Show version and exit
   -help              Show this help message
 
@@ -207,5 +230,85 @@ Examples:
   # Run as daemon with custom schedule (every hour)
   cea -domains "example.com" -cron "0 * * * *"
 
+Service Management:
+  # Install as systemd service (requires root)
+  sudo ./cea -install
+
+  # Uninstall service
+  sudo ./cea -uninstall
+
+  # Check service status
+  systemctl status cea
+
 `, version)
+}
+
+// handleInstall handles the service installation command.
+func handleInstall() error {
+	svc, err := service.NewService()
+	if err != nil {
+		return err
+	}
+
+	// Get current binary path
+	binaryPath, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("获取二进制路径失败: %w", err)
+	}
+
+	// Load environment configuration
+	env := loadCurrentEnv()
+
+	config := &service.InstallConfig{
+		BinaryPath:  binaryPath,
+		InstallDir:  "/usr/local/bin",
+		ConfigDir:   "/etc/cea",
+		StateDir:    "/var/lib/cea",
+		ServiceUser: "root",
+		Env:         env,
+	}
+
+	return svc.Install(config)
+}
+
+// handleUninstall handles the service uninstallation command.
+func handleUninstall() error {
+	svc, err := service.NewService()
+	if err != nil {
+		return err
+	}
+
+	config := &service.UninstallConfig{
+		Interactive: true, // Interactive uninstallation
+	}
+
+	return svc.Uninstall(config)
+}
+
+// loadCurrentEnv loads current environment configuration.
+func loadCurrentEnv() map[string]string {
+	env := make(map[string]string)
+
+	// Try to load from .env file
+	if _, err := os.Stat(".env"); err == nil {
+		config.LoadDotEnv(".env")
+	}
+
+	// Read key environment variables
+	envVars := []string{
+		"CEA_DOMAINS",
+		"CEA_CRON_SCHEDULE",
+		"CEA_CFST_ARGS",
+		"CEA_CFST_VERSION",
+		"CEA_LOG_LEVEL",
+		"CEA_LOG_FORMAT",
+	}
+
+	for _, key := range envVars {
+		if val := os.Getenv(key); val != "" {
+			env[key] = val
+		}
+	}
+
+	return env
 }
