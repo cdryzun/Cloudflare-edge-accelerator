@@ -39,15 +39,15 @@ type DaemonStatus struct {
 
 // Controller implements Daemon.
 type Controller struct {
-	optimizer    optimizer.IPOptimizer
-	scheduler    Scheduler
-	cronSpec     string
-	runOnStart   bool
-	logger       *slog.Logger
-	status       DaemonStatus
-	mu           sync.RWMutex
-	stopCh       chan struct{}
-	stoppedCh    chan struct{}
+	optimizer  optimizer.IPOptimizer
+	scheduler  Scheduler
+	cronSpec   string
+	runOnStart bool
+	logger     *slog.Logger
+	status     DaemonStatus
+	mu         sync.RWMutex
+	stopCh     chan struct{}
+	stoppedCh  chan struct{}
 }
 
 // NewController creates a new daemon controller.
@@ -81,7 +81,7 @@ func (c *Controller) Start(ctx context.Context) error {
 
 	c.logger.Info("Starting daemon...")
 
-	// Create a context that can be cancelled
+	// Create a context that can be canceled
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 

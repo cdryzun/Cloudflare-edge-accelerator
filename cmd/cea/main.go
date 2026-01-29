@@ -333,7 +333,7 @@ func loadCurrentEnv() map[string]string {
 
 	// Try to load from .env file in current directory
 	if _, err := os.Stat(".env"); err == nil {
-		config.LoadDotEnv(".env")
+		_ = config.LoadDotEnv(".env") // Ignore error, env vars are optional
 	}
 
 	// Read key environment variables from current shell
