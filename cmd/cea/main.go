@@ -16,6 +16,7 @@ import (
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/daemon"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/dns"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/healthcheck"
+	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/hook"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/hosts"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/optimizer"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/service"
@@ -135,6 +136,12 @@ func main() {
 		RequestCount: cfg.HealthCheckRequestCount,
 	}
 
+	// Create hook runner for update notifications
+	hookRunner := hook.NewRunner(cfg.UpdateHookDir, logger)
+	if err := hookRunner.EnsureHookDir(); err != nil {
+		logger.Warn("Failed to create hook directory", "error", err)
+	}
+
 	// Create optimizer
 	opt := optimizer.NewOptimizer(
 		cfg.Domains,
@@ -144,6 +151,7 @@ func main() {
 		state,
 		healthChecker,
 		healthCheckConfig,
+		hookRunner,
 		logger,
 	)
 

@@ -31,6 +31,9 @@ type Config struct {
 	BackupPath string `yaml:"backup_path" env:"CEA_BACKUP_PATH"`
 	StateDir   string `yaml:"state_dir" env:"CEA_STATE_DIR"`
 
+	// Update hook directory
+	UpdateHookDir string `yaml:"update_hook_dir" env:"CEA_UPDATE_HOOK_DIR"`
+
 	// Logging configuration
 	LogLevel  string `yaml:"log_level" env:"CEA_LOG_LEVEL"`
 	LogFormat string `yaml:"log_format" env:"CEA_LOG_FORMAT"`
@@ -53,6 +56,7 @@ func DefaultConfig() *Config {
 		HostsPath:               "/etc/hosts",
 		BackupPath:              "/etc/hosts.cea.backup",
 		StateDir:                "/var/lib/cea",
+		UpdateHookDir:           "/var/lib/cea/hooks.d",
 		LogLevel:                "info",
 		LogFormat:               "json",
 		HealthCheckEnabled:      true,
@@ -128,6 +132,9 @@ func (c *Config) loadFromEnv() {
 	}
 	if v := os.Getenv("CEA_STATE_DIR"); v != "" {
 		c.StateDir = v
+	}
+	if v := os.Getenv("CEA_UPDATE_HOOK_DIR"); v != "" {
+		c.UpdateHookDir = v
 	}
 	if v := os.Getenv("CEA_LOG_LEVEL"); v != "" {
 		c.LogLevel = v

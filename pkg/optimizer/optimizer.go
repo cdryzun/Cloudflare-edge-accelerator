@@ -9,6 +9,7 @@ import (
 
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/dns"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/healthcheck"
+	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/hook"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/hosts"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/speedtest"
 )
@@ -53,6 +54,7 @@ type Optimizer struct {
 	state             *State
 	healthChecker     healthcheck.HealthChecker
 	healthCheckConfig *HealthCheckConfig
+	hookRunner        *hook.Runner
 	logger            *slog.Logger
 	status            *Status
 }
@@ -66,6 +68,7 @@ func NewOptimizer(
 	state *State,
 	healthChecker healthcheck.HealthChecker,
 	healthCheckConfig *HealthCheckConfig,
+	hookRunner *hook.Runner,
 	logger *slog.Logger,
 ) *Optimizer {
 	return &Optimizer{
@@ -76,6 +79,7 @@ func NewOptimizer(
 		state:             state,
 		healthChecker:     healthChecker,
 		healthCheckConfig: healthCheckConfig,
+		hookRunner:        hookRunner,
 		logger:            logger,
 		status:            &Status{},
 	}
@@ -220,6 +224,16 @@ func (o *Optimizer) Optimize(ctx context.Context) error {
 	o.logger.Info("新 IP", "ip", fastestIP)
 	o.logger.Info("已更新域名", "domains", o.domains)
 	o.logger.Info("========================================")
+
+	// Run update hooks asynchronously
+	if o.hookRunner != nil {
+		o.hookRunner.RunHooks(ctx, &hook.UpdateInfo{
+			OldIP:    currentIP,
+			NewIP:    fastestIP,
+			Domains:  o.domains,
+			UpdateAt: time.Now(),
+		})
+	}
 
 	return nil
 }

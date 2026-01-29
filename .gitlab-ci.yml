@@ -115,6 +115,7 @@ release:
 sast:
   <<: *runner-tags
   stage: test
+  cache: []
 
 # Advanced SAST job override
 gitlab-advanced-sast:
@@ -127,21 +128,25 @@ gitlab-advanced-sast:
   variables:
     RUNNER_SCRIPT_TIMEOUT: 50m
   timeout: 1h
+  cache: []
 
 # IaC Scanning job override
 kics-iac-sast:
   <<: *runner-tags
   <<: *no-dind
+  cache: []
 
 # Dependency Scanning job override
 gemnasium-dependency_scanning:
   <<: *runner-tags
   <<: *no-dind
+  cache: []
 
 # Secret Detection job override
 secret_detection:
   tags:
     - 5600x
+  cache: []
 
 # Code Quality job override (使用 golangci-lint 替代 CodeClimate)
 # CodeClimate 对 Go 支持有限，golangci-lint 提供更好的 Go 代码分析
