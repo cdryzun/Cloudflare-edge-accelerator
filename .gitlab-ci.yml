@@ -29,7 +29,10 @@ stages:
     SETUP_DOCKER_INTERNALLY: "false"
     DOCKER_HOST: "unix:///var/run/docker.sock"
   before_script:
-    - docker info
+    - |
+      /usr/bin/docker-host info
+      rm -rf /usr/bin/docker ||true
+      ln -sf /usr/bin/docker-host /usr/bin/docker
 
 variables:
   GIT_SUBMODULE_STRATEGY: recursive
