@@ -76,8 +76,8 @@ include:
   # Secret Detection - detects leaked secrets in code
   - template: Jobs/Secret-Detection.gitlab-ci.yml
 
-  # Code Quality - 暂时禁用 (codeclimate Docker 客户端与宿主机不兼容)
-  # - template: Jobs/Code-Quality.gitlab-ci.yml
+  # Code Quality
+  - template: Jobs/Code-Quality.gitlab-ci.yml
 
 # ============================================
 # Build Stage
@@ -142,7 +142,9 @@ gemnasium-dependency_scanning:
 secret_detection:
   tags:
     - 5600x
-# # Code Quality job override
+
+# Code Quality job override
 code_quality:
   tags:
     - 5600x
+  allow_failure: true  # codeclimate Docker 客户端可能与宿主机不兼容
