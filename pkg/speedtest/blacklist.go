@@ -15,10 +15,10 @@ import (
 
 // BlacklistEntry represents a blacklisted IP with metadata.
 type BlacklistEntry struct {
-	IP        string
-	Domain    string    // Domain that failed validation
-	Reason    string    // Reason for blacklisting
-	AddedAt   time.Time // When it was added
+	IP      string
+	Domain  string    // Domain that failed validation
+	Reason  string    // Reason for blacklisting
+	AddedAt time.Time // When it was added
 }
 
 // Blacklist manages permanently blacklisted IPs.
@@ -102,7 +102,8 @@ func (b *Blacklist) Save() error {
 		return fmt.Errorf("failed to create directory: %w", err)
 	}
 
-	var lines []string
+	// Pre-allocate lines slice: 3 header lines + number of entries
+	lines := make([]string, 0, 3+len(b.entries))
 	lines = append(lines, "# Cloudflare Edge Accelerator IP Blacklist")
 	lines = append(lines, "# Format: IP|domain|reason|timestamp")
 	lines = append(lines, "")

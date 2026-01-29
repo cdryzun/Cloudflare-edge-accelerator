@@ -105,9 +105,9 @@ func (o *Optimizer) Optimize(ctx context.Context) error {
 	if currentIP != "" && o.healthCheckConfig.Enabled {
 		o.logger.Info("[1.5/4] 执行当前 IP 健康检查...")
 
-		shouldSkipOptimization, err := o.performHealthCheck(ctx, currentIP)
-		if err != nil {
-			o.logger.Warn("健康检查失败", "error", err)
+		shouldSkipOptimization, healthErr := o.performHealthCheck(ctx, currentIP)
+		if healthErr != nil {
+			o.logger.Warn("健康检查失败", "error", healthErr)
 			// Continue with optimization on health check failure
 		} else if shouldSkipOptimization {
 			o.logger.Info("✓ 当前 IP 健康，跳过本次优化")
@@ -116,8 +116,8 @@ func (o *Optimizer) Optimize(ctx context.Context) error {
 			// Reset slow check counter and save state
 			if o.state != nil {
 				o.state.ResetSlowCheckCounter()
-				if err := o.state.Save(); err != nil {
-					o.logger.Warn("状态保存失败", "error", err)
+				if saveErr := o.state.Save(); saveErr != nil {
+					o.logger.Warn("状态保存失败", "error", saveErr)
 				}
 			}
 
@@ -158,8 +158,8 @@ func (o *Optimizer) Optimize(ctx context.Context) error {
 
 	// Backup hosts file before modifying
 	o.logger.Info("正在备份 hosts 文件...")
-	if err := o.hostsManager.Backup(); err != nil {
-		o.logger.Warn("hosts 文件备份失败", "error", err)
+	if backupErr := o.hostsManager.Backup(); backupErr != nil {
+		o.logger.Warn("hosts 文件备份失败", "error", backupErr)
 		// Continue anyway - backup failure shouldn't block update
 	} else {
 		o.logger.Info("✓ hosts 文件已备份")

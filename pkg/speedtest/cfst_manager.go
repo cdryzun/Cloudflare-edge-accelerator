@@ -320,8 +320,8 @@ func (m *CFSTManager) extractFileFromZip(file *zip.File, destPath string, perm o
 	defer rc.Close()
 
 	// Ensure directory exists
-	if err := utils.EnsureDir(filepath.Dir(destPath)); err != nil {
-		return fmt.Errorf("failed to create directory: %w", err)
+	if errDir := utils.EnsureDir(filepath.Dir(destPath)); errDir != nil {
+		return fmt.Errorf("failed to create directory: %w", errDir)
 	}
 
 	// Create temporary file

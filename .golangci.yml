@@ -1,0 +1,99 @@
+# golangci-lint 配置文件
+# 文档: https://golangci-lint.run/usage/configuration/
+
+run:
+  # 超时时间
+  timeout: 5m
+
+linters:
+  # 禁用所有默认 linter，只启用指定的
+  disable-all: true
+  enable:
+    # 默认启用的 linter
+    - errcheck      # 检查未处理的错误
+    - gosimple      # 简化代码建议
+    - govet         # Go vet 检查
+    - ineffassign   # 检测无效赋值
+    - staticcheck   # 静态分析
+    - unused        # 检测未使用的代码
+
+    # 额外启用的 linter
+    - gofmt         # 格式化检查
+    - goimports     # import 排序检查
+    - misspell      # 拼写检查
+    - unconvert     # 不必要的类型转换
+    - unparam       # 未使用的函数参数
+    - nakedret      # 裸返回检查
+    - prealloc      # 切片预分配建议
+    - copyloopvar   # 循环变量复制检查 (替代已弃用的 exportloopref)
+    - nilerr        # nil 错误检查
+    - bodyclose     # HTTP body 关闭检查
+
+linters-settings:
+  errcheck:
+    # 检查类型断言
+    check-type-assertions: true
+    # 检查空白标识符
+    check-blank: false
+
+  govet:
+    # 启用所有检查
+    enable-all: true
+    disable:
+      - fieldalignment  # 字段对齐检查（可能产生大量噪音）
+
+  gofmt:
+    # 简化代码
+    simplify: true
+
+  misspell:
+    locale: US
+
+  nakedret:
+    # 函数行数超过此值时报告裸返回
+    max-func-lines: 30
+
+  prealloc:
+    # 简单循环检查
+    simple: true
+    range-loops: true
+    for-loops: false
+
+issues:
+  # 排除的目录
+  exclude-dirs:
+    - vendor
+    - testdata
+    - bin
+    - scripts
+
+  # 排除的文件
+  exclude-files:
+    - ".*_test\\.go$"
+
+  # 排除规则
+  exclude-rules:
+    # 测试文件中允许更宽松的规则
+    - path: _test\.go
+      linters:
+        - errcheck
+        - unparam
+
+    # main 函数中允许裸返回
+    - path: cmd/
+      linters:
+        - nakedret
+
+  # 最大同类问题数量（0 = 无限制）
+  max-same-issues: 0
+
+  # 最大问题数量（0 = 无限制）
+  max-issues-per-linter: 0
+
+output:
+  # 输出格式
+  formats:
+    - format: colored-line-number
+
+  # 按文件排序
+  sort-results: true

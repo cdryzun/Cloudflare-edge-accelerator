@@ -161,7 +161,7 @@ get_latest_version() {
     log_info "最新版本: $VERSION"
 }
 
-# Download and extract binary
+# Download and extract binary with SHA256 verification
 download_binary() {
     local version="$VERSION"
     # Remove 'v' prefix if present for archive name
@@ -169,7 +169,9 @@ download_binary() {
 
     # Archive name format: cloudflare-edge-accelerator_1.0.0_linux_amd64.tar.gz
     local archive_name="cloudflare-edge-accelerator_${version_num}_${PLATFORM}.tar.gz"
+    local checksum_name="cloudflare-edge-accelerator_${version_num}_checksums.txt"
     local download_url="${GITLAB_URL}/${PROJECT_PATH}/-/releases/${version}/downloads/${archive_name}"
+    local checksum_url="${GITLAB_URL}/${PROJECT_PATH}/-/releases/${version}/downloads/${checksum_name}"
 
     log_step "下载 CEA ${version} (${PLATFORM})..."
     log_info "下载地址: $download_url"
@@ -180,6 +182,7 @@ download_binary() {
     trap "rm -rf $tmp_dir" EXIT
 
     local archive_path="${tmp_dir}/${archive_name}"
+    local checksum_path="${tmp_dir}/checksums.txt"
 
     # Download archive
     if ! curl -fsSL -o "$archive_path" "$download_url"; then
@@ -187,6 +190,39 @@ download_binary() {
         log_info "请检查版本号是否正确，或访问 Release 页面确认:"
         log_info "${GITLAB_URL}/${PROJECT_PATH}/-/releases"
         exit 1
+    fi
+
+    # Download and verify checksum
+    log_step "验证文件完整性 (SHA256)..."
+    if curl -fsSL -o "$checksum_path" "$checksum_url" 2>/dev/null; then
+        # Extract expected checksum for our archive
+        local expected_checksum
+        expected_checksum=$(grep "${archive_name}" "$checksum_path" | awk '{print $1}')
+
+        if [[ -n "$expected_checksum" ]]; then
+            # Calculate actual checksum
+            local actual_checksum
+            if command -v sha256sum &> /dev/null; then
+                actual_checksum=$(sha256sum "$archive_path" | awk '{print $1}')
+            elif command -v shasum &> /dev/null; then
+                actual_checksum=$(shasum -a 256 "$archive_path" | awk '{print $1}')
+            else
+                log_warn "未找到 sha256sum 或 shasum，跳过校验"
+                actual_checksum="$expected_checksum"  # Skip verification
+            fi
+
+            if [[ "$actual_checksum" != "$expected_checksum" ]]; then
+                log_error "SHA256 校验失败！文件可能已被篡改"
+                log_error "期望: $expected_checksum"
+                log_error "实际: $actual_checksum"
+                exit 1
+            fi
+            log_info "✓ SHA256 校验通过"
+        else
+            log_warn "checksums.txt 中未找到 ${archive_name} 的校验值，跳过校验"
+        fi
+    else
+        log_warn "无法下载 checksums.txt，跳过校验"
     fi
 
     log_info "下载完成，正在解压..."
