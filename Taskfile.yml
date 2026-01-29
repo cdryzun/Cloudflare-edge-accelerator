@@ -65,10 +65,48 @@ tasks:
       - gofmt -s -w .
 
   lint:
-    desc: Run linters
+    desc: Run golangci-lint (full lint check)
+    cmds:
+      - |
+        if command -v golangci-lint &> /dev/null; then
+          golangci-lint run ./...
+        else
+          echo "golangci-lint not found, installing..."
+          go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
+          golangci-lint run ./...
+        fi
+
+  lint:quick:
+    desc: Run quick lint (go vet + gofmt)
     cmds:
       - go vet ./...
-      - test -z "$(gofmt -l .)"
+      - test -z "$(gofmt -l .)" || (echo "Files need formatting:" && gofmt -l . && exit 1)
+
+  lint:fix:
+    desc: Run golangci-lint with auto-fix
+    cmds:
+      - |
+        if command -v golangci-lint &> /dev/null; then
+          golangci-lint run --fix ./...
+        else
+          echo "golangci-lint not found, installing..."
+          go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
+          golangci-lint run --fix ./...
+        fi
+
+  lint:ci:
+    desc: Run lint for CI (output code-climate format)
+    cmds:
+      - |
+        if command -v golangci-lint &> /dev/null; then
+          golangci-lint run --out-format code-climate:gl-code-quality-report.json,line-number ./...
+        else
+          echo "golangci-lint not found, installing..."
+          go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
+          golangci-lint run --out-format code-climate:gl-code-quality-report.json,line-number ./...
+        fi
+    generates:
+      - gl-code-quality-report.json
 
   tidy:
     desc: Tidy and verify dependencies
@@ -250,6 +288,13 @@ tasks:
 
   check:
     desc: Run all checks (fmt, lint, test)
+    cmds:
+      - task: fmt
+      - task: lint:quick
+      - task: test
+
+  check:full:
+    desc: Run all checks with full golangci-lint
     cmds:
       - task: fmt
       - task: lint
