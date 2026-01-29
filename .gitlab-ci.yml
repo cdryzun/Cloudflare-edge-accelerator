@@ -20,6 +20,17 @@ stages:
   tags:
     - orange-cloud
 
+.no-dind: &no-dind
+  services: []  # 禁用 dind 服务启动
+
+.docker-socket: &docker-socket
+  services: []  # 禁用 dind 服务启动
+  variables:
+    SETUP_DOCKER_INTERNALLY: "false"
+    DOCKER_HOST: "unix:///var/run/docker.sock"
+  before_script:
+    - docker info
+
 variables:
   GIT_SUBMODULE_STRATEGY: recursive
 
@@ -119,15 +130,17 @@ gitlab-advanced-sast:
 # IaC Scanning job override
 kics-iac-sast:
   <<: *runner-tags
+  <<: *no-dind
 
 # Dependency Scanning job override
 gemnasium-dependency_scanning:
   <<: *runner-tags
+  <<: *no-dind
 
 # Secret Detection job override
 secret_detection:
-  <<: *runner-tags
+  <<: *docker-socket
 
 # Code Quality job override
 code_quality:
-  <<: *runner-tags
+  <<: *docker-socket
