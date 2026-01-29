@@ -162,7 +162,16 @@ func main() {
 
 	// Create scheduler and daemon
 	scheduler := daemon.NewScheduler(logger)
-	ctrl := daemon.NewController(opt, scheduler, cfg.CronSchedule, true, logger)
+
+	// Create hosts file watcher for detecting external changes
+	hostsWatcher := hosts.NewWatcher(
+		cfg.HostsPath,
+		30*time.Second, // Check every 30 seconds
+		opt.MergeHostnames,
+		logger,
+	)
+
+	ctrl := daemon.NewController(opt, scheduler, hostsWatcher, cfg.CronSchedule, true, logger)
 
 	// Start daemon
 	if err := ctrl.Start(ctx); err != nil {

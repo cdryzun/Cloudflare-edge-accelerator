@@ -18,6 +18,9 @@ type IPOptimizer interface {
 	// Optimize performs a full IP optimization cycle.
 	Optimize(ctx context.Context) error
 
+	// MergeHostnames performs hostname detection and merge without speed test.
+	MergeHostnames(ctx context.Context) error
+
 	// GetStatus returns the current optimization status.
 	GetStatus() *Status
 }
@@ -316,4 +319,78 @@ func (o *Optimizer) performHealthCheck(ctx context.Context, currentIP string) (b
 	}
 
 	return true, nil // Skip optimization - IP is healthy
+}
+
+// MergeHostnames performs hostname detection and merge without speed test.
+// This is called when external changes to hosts file are detected.
+func (o *Optimizer) MergeHostnames(ctx context.Context) error {
+	o.logger.Info("检测到 hosts 文件外部变化，执行域名合并检查...")
+
+	// Get current IP from state (the IP we're managing)
+	var currentIP string
+	if o.state != nil {
+		currentIP = o.state.CurrentIP
+	}
+
+	if currentIP == "" {
+		// Try to get from hosts file
+		var err error
+		currentIP, err = o.hostsManager.GetCurrentIP(o.domains)
+		if err != nil {
+			o.logger.Warn("无法获取当前 IP", "error", err)
+			return nil // Not an error - just nothing to merge
+		}
+	}
+
+	if currentIP == "" {
+		o.logger.Debug("当前无管理的 IP，跳过合并检查")
+		return nil
+	}
+
+	// Get previously merged hostnames from state
+	var mergedHostnames []string
+	if o.state != nil {
+		mergedHostnames = o.state.MergedHostnames
+	}
+
+	// Perform merge check - this will detect any new user-added hostnames
+	newMergedHostnames, err := o.hostsManager.UpdateDomainsWithMerge(
+		o.domains, currentIP, currentIP, mergedHostnames)
+	if err != nil {
+		return fmt.Errorf("域名合并失败: %w", err)
+	}
+
+	// Check if merged hostnames changed
+	if !stringSliceEqual(mergedHostnames, newMergedHostnames) {
+		if len(newMergedHostnames) > 0 {
+			o.logger.Info("✓ 已合并用户添加的域名", "merged_hostnames", newMergedHostnames)
+		} else if len(mergedHostnames) > 0 {
+			o.logger.Info("✓ 用户域名已被移除，已清理合并列表")
+		}
+
+		// Save updated state
+		if o.state != nil {
+			o.state.MergedHostnames = newMergedHostnames
+			if err := o.state.Save(); err != nil {
+				o.logger.Warn("状态保存失败", "error", err)
+			}
+		}
+	} else {
+		o.logger.Debug("域名列表无变化")
+	}
+
+	return nil
+}
+
+// stringSliceEqual compares two string slices for equality.
+func stringSliceEqual(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
