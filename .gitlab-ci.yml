@@ -76,8 +76,8 @@ include:
   # Secret Detection - detects leaked secrets in code
   - template: Jobs/Secret-Detection.gitlab-ci.yml
 
-  # Code Quality
-  - template: Jobs/Code-Quality.gitlab-ci.yml
+  # Code Quality - 使用自定义 golangci-lint 作业替代 CodeClimate 模板
+  # CodeClimate 对 Go 支持有限，见下方 code_quality 作业定义
 
 # ============================================
 # Build Stage
@@ -143,7 +143,29 @@ secret_detection:
   tags:
     - 5600x
 
-# Code Quality job override
+# Code Quality job override (使用 golangci-lint 替代 CodeClimate)
+# CodeClimate 对 Go 支持有限，golangci-lint 提供更好的 Go 代码分析
 code_quality:
+  stage: test
+  image: proxyhub.cpinnov.run/golangci/golangci-lint:v1.63-alpine
   tags:
-    - ubuntu
+    - 5600x
+  variables:
+    REPORT_FORMAT: code-climate
+    GOLANGCI_LINT_CACHE: ${CI_PROJECT_DIR}/.golangci-lint-cache
+  before_script:
+    - mkdir -p ${GOLANGCI_LINT_CACHE}
+  script:
+    - golangci-lint run --out-format code-climate:gl-code-quality-report.json,line-number ./...
+  artifacts:
+    paths:
+      - gl-code-quality-report.json
+    reports:
+      codequality: gl-code-quality-report.json
+    when: always
+    expire_in: 1 week
+  cache:
+    key: golangci-lint-${CI_COMMIT_REF_SLUG}
+    paths:
+      - .golangci-lint-cache/
+  allow_failure: true

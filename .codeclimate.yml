@@ -2,24 +2,58 @@
 version: "2"
 
 plugins:
-  # Go 代码分析
-  gofmt:
-    enabled: true
-  golint:
-    enabled: true
-  govet:
+  # 结构分析 (支持多种语言)
+  structure:
     enabled: true
 
-  # 通用代码分析
+  # 重复代码检测
   duplication:
     enabled: true
     config:
       languages:
         - go
+      mass_threshold: 50
 
-  # 复杂度分析
+  # FIXME/TODO 检测
   fixme:
     enabled: true
+    config:
+      strings:
+        - FIXME
+        - TODO
+        - HACK
+        - BUG
+
+checks:
+  # 方法复杂度
+  method-complexity:
+    enabled: true
+    config:
+      threshold: 10
+
+  # 文件行数
+  file-lines:
+    enabled: true
+    config:
+      threshold: 500
+
+  # 方法行数
+  method-lines:
+    enabled: true
+    config:
+      threshold: 50
+
+  # 方法参数数量
+  method-count:
+    enabled: true
+    config:
+      threshold: 20
+
+  # 返回语句数量
+  return-statements:
+    enabled: true
+    config:
+      threshold: 4
 
 exclude_patterns:
   - "vendor/"
@@ -27,3 +61,8 @@ exclude_patterns:
   - "**/*_test.go"
   - "bin/"
   - "scripts/"
+  - ".git/"
+  - "*.md"
+  - "*.json"
+  - "*.yaml"
+  - "*.yml"
