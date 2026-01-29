@@ -5,17 +5,6 @@ run:
   # 超时时间
   timeout: 5m
 
-  # 跳过的目录
-  skip-dirs:
-    - vendor
-    - testdata
-    - bin
-    - scripts
-
-  # 跳过的文件
-  skip-files:
-    - ".*_test\\.go$"
-
 linters:
   # 禁用所有默认 linter，只启用指定的
   disable-all: true
@@ -36,7 +25,7 @@ linters:
     - unparam       # 未使用的函数参数
     - nakedret      # 裸返回检查
     - prealloc      # 切片预分配建议
-    - exportloopref # 循环变量导出检查
+    - copyloopvar   # 循环变量复制检查 (替代已弃用的 exportloopref)
     - nilerr        # nil 错误检查
     - bodyclose     # HTTP body 关闭检查
 
@@ -71,6 +60,17 @@ linters-settings:
     for-loops: false
 
 issues:
+  # 排除的目录
+  exclude-dirs:
+    - vendor
+    - testdata
+    - bin
+    - scripts
+
+  # 排除的文件
+  exclude-files:
+    - ".*_test\\.go$"
+
   # 排除规则
   exclude-rules:
     # 测试文件中允许更宽松的规则
