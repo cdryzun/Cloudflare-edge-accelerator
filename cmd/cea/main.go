@@ -142,12 +142,17 @@ func main() {
 		logger.Warn("Failed to create hook directory", "error", err)
 	}
 
+	// Create hosts file watcher (created before optimizer so it can be passed in)
+	// The callback will be set after optimizer is created
+	var hostsWatcher *hosts.Watcher
+
 	// Create optimizer
 	opt := optimizer.NewOptimizer(
 		cfg.Domains,
 		dnsResolver,
 		tester,
 		hostsManager,
+		nil, // hostsWatcher will be set later for daemon mode
 		state,
 		healthChecker,
 		healthCheckConfig,
@@ -171,13 +176,16 @@ func main() {
 	// Create scheduler and daemon
 	scheduler := daemon.NewScheduler(logger)
 
-	// Create hosts file watcher for detecting external changes
-	hostsWatcher := hosts.NewWatcher(
+	// Create hosts file watcher for detecting external changes (daemon mode only)
+	hostsWatcher = hosts.NewWatcher(
 		cfg.HostsPath,
 		30*time.Second, // Check every 30 seconds
 		opt.MergeHostnames,
 		logger,
 	)
+
+	// Set watcher in optimizer for self-write detection
+	opt.SetHostsWatcher(hostsWatcher)
 
 	ctrl := daemon.NewController(opt, scheduler, hostsWatcher, cfg.CronSchedule, true, logger)
 

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -77,7 +78,7 @@ func (r *Runner) RunHooks(ctx context.Context, info *UpdateInfo) {
 		}
 
 		// On Unix, check executable bit; on Windows, check extension
-		if isExecutable(fileInfo) {
+		if isExecutable(path, fileInfo) {
 			hooks = append(hooks, path)
 		}
 	}
@@ -96,10 +97,13 @@ func (r *Runner) RunHooks(ctx context.Context, info *UpdateInfo) {
 		"new_ip", info.NewIP,
 	)
 
-	// Execute each hook asynchronously
-	for _, hookPath := range hooks {
-		go r.executeHook(ctx, hookPath, info)
-	}
+	// Execute hooks sequentially in sorted order (allows dependencies between hooks)
+	// Run in a goroutine to avoid blocking the main optimization flow
+	go func() {
+		for _, hookPath := range hooks {
+			r.executeHook(ctx, hookPath, info)
+		}
+	}()
 }
 
 // executeHook executes a single hook script.
@@ -146,7 +150,7 @@ func (r *Runner) executeHook(ctx context.Context, hookPath string, info *UpdateI
 }
 
 // isExecutable checks if a file is executable.
-func isExecutable(info os.FileInfo) bool {
+func isExecutable(path string, info os.FileInfo) bool {
 	mode := info.Mode()
 
 	// Check if it's a regular file
@@ -154,7 +158,19 @@ func isExecutable(info os.FileInfo) bool {
 		return false
 	}
 
-	// On Unix-like systems, check executable permission
-	// On Windows, this will always return true for regular files
+	// On Windows, check file extension
+	if runtime.GOOS == "windows" {
+		ext := strings.ToLower(filepath.Ext(path))
+		executableExts := map[string]bool{
+			".exe": true,
+			".bat": true,
+			".cmd": true,
+			".ps1": true,
+			".com": true,
+		}
+		return executableExts[ext]
+	}
+
+	// On Unix-like systems, check executable permission bit
 	return mode&0111 != 0
 }

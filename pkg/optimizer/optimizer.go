@@ -22,6 +22,9 @@ type IPOptimizer interface {
 	// MergeHostnames performs hostname detection and merge without speed test.
 	MergeHostnames(ctx context.Context) error
 
+	// SetHostsWatcher sets the hosts file watcher for self-write detection.
+	SetHostsWatcher(watcher *hosts.Watcher)
+
 	// GetStatus returns the current optimization status.
 	GetStatus() *Status
 }
@@ -51,6 +54,7 @@ type Optimizer struct {
 	resolver          dns.DNSResolver
 	tester            speedtest.SpeedTester
 	hostsManager      hosts.HostsManager
+	hostsWatcher      *hosts.Watcher
 	state             *State
 	healthChecker     healthcheck.HealthChecker
 	healthCheckConfig *HealthCheckConfig
@@ -65,6 +69,7 @@ func NewOptimizer(
 	resolver dns.DNSResolver,
 	tester speedtest.SpeedTester,
 	hostsManager hosts.HostsManager,
+	hostsWatcher *hosts.Watcher,
 	state *State,
 	healthChecker healthcheck.HealthChecker,
 	healthCheckConfig *HealthCheckConfig,
@@ -76,6 +81,7 @@ func NewOptimizer(
 		resolver:          resolver,
 		tester:            tester,
 		hostsManager:      hostsManager,
+		hostsWatcher:      hostsWatcher,
 		state:             state,
 		healthChecker:     healthChecker,
 		healthCheckConfig: healthCheckConfig,
@@ -181,6 +187,11 @@ func (o *Optimizer) Optimize(ctx context.Context) error {
 		mergedHostnames = o.state.MergedHostnames
 	}
 
+	// Mark self-write to prevent watcher from triggering on our own changes
+	if o.hostsWatcher != nil {
+		o.hostsWatcher.MarkSelfWrite()
+	}
+
 	// Call the merge-aware update method
 	newMergedHostnames, err := o.hostsManager.UpdateDomainsWithMerge(
 		o.domains, currentIP, fastestIP, mergedHostnames)
@@ -188,6 +199,11 @@ func (o *Optimizer) Optimize(ctx context.Context) error {
 		o.status.ErrorCount++
 		o.status.LastError = err
 		return fmt.Errorf("更新 hosts 文件失败: %w", err)
+	}
+
+	// Update watcher checksum after successful write
+	if o.hostsWatcher != nil {
+		o.hostsWatcher.UpdateChecksum()
 	}
 
 	// Log merged hostnames if any
@@ -241,6 +257,11 @@ func (o *Optimizer) Optimize(ctx context.Context) error {
 // GetStatus returns the current optimization status.
 func (o *Optimizer) GetStatus() *Status {
 	return o.status
+}
+
+// SetHostsWatcher sets the hosts file watcher for self-write detection.
+func (o *Optimizer) SetHostsWatcher(watcher *hosts.Watcher) {
+	o.hostsWatcher = watcher
 }
 
 // performHealthCheck performs a health check on the current IP.
@@ -367,11 +388,21 @@ func (o *Optimizer) MergeHostnames(ctx context.Context) error {
 		mergedHostnames = o.state.MergedHostnames
 	}
 
+	// Mark self-write to prevent recursive triggering
+	if o.hostsWatcher != nil {
+		o.hostsWatcher.MarkSelfWrite()
+	}
+
 	// Perform merge check - this will detect any new user-added hostnames
 	newMergedHostnames, err := o.hostsManager.UpdateDomainsWithMerge(
 		o.domains, currentIP, currentIP, mergedHostnames)
 	if err != nil {
 		return fmt.Errorf("域名合并失败: %w", err)
+	}
+
+	// Update watcher checksum after write
+	if o.hostsWatcher != nil {
+		o.hostsWatcher.UpdateChecksum()
 	}
 
 	// Check if merged hostnames changed
