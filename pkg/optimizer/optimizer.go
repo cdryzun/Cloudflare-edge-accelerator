@@ -9,6 +9,7 @@ import (
 
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/dns"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/healthcheck"
+	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/hook"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/hosts"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/speedtest"
 )
@@ -17,6 +18,12 @@ import (
 type IPOptimizer interface {
 	// Optimize performs a full IP optimization cycle.
 	Optimize(ctx context.Context) error
+
+	// MergeHostnames performs hostname detection and merge without speed test.
+	MergeHostnames(ctx context.Context) error
+
+	// SetHostsWatcher sets the hosts file watcher for self-write detection.
+	SetHostsWatcher(watcher *hosts.Watcher)
 
 	// GetStatus returns the current optimization status.
 	GetStatus() *Status
@@ -47,9 +54,11 @@ type Optimizer struct {
 	resolver          dns.DNSResolver
 	tester            speedtest.SpeedTester
 	hostsManager      hosts.HostsManager
+	hostsWatcher      *hosts.Watcher
 	state             *State
 	healthChecker     healthcheck.HealthChecker
 	healthCheckConfig *HealthCheckConfig
+	hookRunner        *hook.Runner
 	logger            *slog.Logger
 	status            *Status
 }
@@ -60,9 +69,11 @@ func NewOptimizer(
 	resolver dns.DNSResolver,
 	tester speedtest.SpeedTester,
 	hostsManager hosts.HostsManager,
+	hostsWatcher *hosts.Watcher,
 	state *State,
 	healthChecker healthcheck.HealthChecker,
 	healthCheckConfig *HealthCheckConfig,
+	hookRunner *hook.Runner,
 	logger *slog.Logger,
 ) *Optimizer {
 	return &Optimizer{
@@ -70,9 +81,11 @@ func NewOptimizer(
 		resolver:          resolver,
 		tester:            tester,
 		hostsManager:      hostsManager,
+		hostsWatcher:      hostsWatcher,
 		state:             state,
 		healthChecker:     healthChecker,
 		healthCheckConfig: healthCheckConfig,
+		hookRunner:        hookRunner,
 		logger:            logger,
 		status:            &Status{},
 	}
@@ -174,6 +187,11 @@ func (o *Optimizer) Optimize(ctx context.Context) error {
 		mergedHostnames = o.state.MergedHostnames
 	}
 
+	// Mark self-write to prevent watcher from triggering on our own changes
+	if o.hostsWatcher != nil {
+		o.hostsWatcher.MarkSelfWrite()
+	}
+
 	// Call the merge-aware update method
 	newMergedHostnames, err := o.hostsManager.UpdateDomainsWithMerge(
 		o.domains, currentIP, fastestIP, mergedHostnames)
@@ -181,6 +199,11 @@ func (o *Optimizer) Optimize(ctx context.Context) error {
 		o.status.ErrorCount++
 		o.status.LastError = err
 		return fmt.Errorf("更新 hosts 文件失败: %w", err)
+	}
+
+	// Update watcher checksum after successful write
+	if o.hostsWatcher != nil {
+		o.hostsWatcher.UpdateChecksum()
 	}
 
 	// Log merged hostnames if any
@@ -218,12 +241,27 @@ func (o *Optimizer) Optimize(ctx context.Context) error {
 	o.logger.Info("已更新域名", "domains", o.domains)
 	o.logger.Info("========================================")
 
+	// Run update hooks asynchronously
+	if o.hookRunner != nil {
+		o.hookRunner.RunHooks(ctx, &hook.UpdateInfo{
+			OldIP:    currentIP,
+			NewIP:    fastestIP,
+			Domains:  o.domains,
+			UpdateAt: time.Now(),
+		})
+	}
+
 	return nil
 }
 
 // GetStatus returns the current optimization status.
 func (o *Optimizer) GetStatus() *Status {
 	return o.status
+}
+
+// SetHostsWatcher sets the hosts file watcher for self-write detection.
+func (o *Optimizer) SetHostsWatcher(watcher *hosts.Watcher) {
+	o.hostsWatcher = watcher
 }
 
 // performHealthCheck performs a health check on the current IP.
@@ -316,4 +354,88 @@ func (o *Optimizer) performHealthCheck(ctx context.Context, currentIP string) (b
 	}
 
 	return true, nil // Skip optimization - IP is healthy
+}
+
+// MergeHostnames performs hostname detection and merge without speed test.
+// This is called when external changes to hosts file are detected.
+func (o *Optimizer) MergeHostnames(ctx context.Context) error {
+	o.logger.Info("检测到 hosts 文件外部变化，执行域名合并检查...")
+
+	// Get current IP from state (the IP we're managing)
+	var currentIP string
+	if o.state != nil {
+		currentIP = o.state.CurrentIP
+	}
+
+	if currentIP == "" {
+		// Try to get from hosts file
+		var err error
+		currentIP, err = o.hostsManager.GetCurrentIP(o.domains)
+		if err != nil {
+			o.logger.Warn("无法获取当前 IP", "error", err)
+			return nil // Not an error - just nothing to merge
+		}
+	}
+
+	if currentIP == "" {
+		o.logger.Debug("当前无管理的 IP，跳过合并检查")
+		return nil
+	}
+
+	// Get previously merged hostnames from state
+	var mergedHostnames []string
+	if o.state != nil {
+		mergedHostnames = o.state.MergedHostnames
+	}
+
+	// Mark self-write to prevent recursive triggering
+	if o.hostsWatcher != nil {
+		o.hostsWatcher.MarkSelfWrite()
+	}
+
+	// Perform merge check - this will detect any new user-added hostnames
+	newMergedHostnames, err := o.hostsManager.UpdateDomainsWithMerge(
+		o.domains, currentIP, currentIP, mergedHostnames)
+	if err != nil {
+		return fmt.Errorf("域名合并失败: %w", err)
+	}
+
+	// Update watcher checksum after write
+	if o.hostsWatcher != nil {
+		o.hostsWatcher.UpdateChecksum()
+	}
+
+	// Check if merged hostnames changed
+	if !stringSliceEqual(mergedHostnames, newMergedHostnames) {
+		if len(newMergedHostnames) > 0 {
+			o.logger.Info("✓ 已合并用户添加的域名", "merged_hostnames", newMergedHostnames)
+		} else if len(mergedHostnames) > 0 {
+			o.logger.Info("✓ 用户域名已被移除，已清理合并列表")
+		}
+
+		// Save updated state
+		if o.state != nil {
+			o.state.MergedHostnames = newMergedHostnames
+			if err := o.state.Save(); err != nil {
+				o.logger.Warn("状态保存失败", "error", err)
+			}
+		}
+	} else {
+		o.logger.Debug("域名列表无变化")
+	}
+
+	return nil
+}
+
+// stringSliceEqual compares two string slices for equality.
+func stringSliceEqual(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }

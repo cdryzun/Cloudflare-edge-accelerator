@@ -16,6 +16,7 @@ import (
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/daemon"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/dns"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/healthcheck"
+	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/hook"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/hosts"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/optimizer"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/service"
@@ -135,15 +136,27 @@ func main() {
 		RequestCount: cfg.HealthCheckRequestCount,
 	}
 
+	// Create hook runner for update notifications
+	hookRunner := hook.NewRunner(cfg.UpdateHookDir, logger)
+	if err := hookRunner.EnsureHookDir(); err != nil {
+		logger.Warn("Failed to create hook directory", "error", err)
+	}
+
+	// Create hosts file watcher (created before optimizer so it can be passed in)
+	// The callback will be set after optimizer is created
+	var hostsWatcher *hosts.Watcher
+
 	// Create optimizer
 	opt := optimizer.NewOptimizer(
 		cfg.Domains,
 		dnsResolver,
 		tester,
 		hostsManager,
+		nil, // hostsWatcher will be set later for daemon mode
 		state,
 		healthChecker,
 		healthCheckConfig,
+		hookRunner,
 		logger,
 	)
 
@@ -162,7 +175,19 @@ func main() {
 
 	// Create scheduler and daemon
 	scheduler := daemon.NewScheduler(logger)
-	ctrl := daemon.NewController(opt, scheduler, cfg.CronSchedule, true, logger)
+
+	// Create hosts file watcher for detecting external changes (daemon mode only)
+	hostsWatcher = hosts.NewWatcher(
+		cfg.HostsPath,
+		30*time.Second, // Check every 30 seconds
+		opt.MergeHostnames,
+		logger,
+	)
+
+	// Set watcher in optimizer for self-write detection
+	opt.SetHostsWatcher(hostsWatcher)
+
+	ctrl := daemon.NewController(opt, scheduler, hostsWatcher, cfg.CronSchedule, true, logger)
 
 	// Start daemon
 	if err := ctrl.Start(ctx); err != nil {

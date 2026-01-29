@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/hosts"
 	"gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/pkg/optimizer"
 )
 
@@ -39,33 +40,36 @@ type DaemonStatus struct {
 
 // Controller implements Daemon.
 type Controller struct {
-	optimizer  optimizer.IPOptimizer
-	scheduler  Scheduler
-	cronSpec   string
-	runOnStart bool
-	logger     *slog.Logger
-	status     DaemonStatus
-	mu         sync.RWMutex
-	stopCh     chan struct{}
-	stoppedCh  chan struct{}
+	optimizer    optimizer.IPOptimizer
+	scheduler    Scheduler
+	hostsWatcher *hosts.Watcher
+	cronSpec     string
+	runOnStart   bool
+	logger       *slog.Logger
+	status       DaemonStatus
+	mu           sync.RWMutex
+	stopCh       chan struct{}
+	stoppedCh    chan struct{}
 }
 
 // NewController creates a new daemon controller.
 func NewController(
 	opt optimizer.IPOptimizer,
 	scheduler Scheduler,
+	hostsWatcher *hosts.Watcher,
 	cronSpec string,
 	runOnStart bool,
 	logger *slog.Logger,
 ) *Controller {
 	return &Controller{
-		optimizer:  opt,
-		scheduler:  scheduler,
-		cronSpec:   cronSpec,
-		runOnStart: runOnStart,
-		logger:     logger,
-		stopCh:     make(chan struct{}),
-		stoppedCh:  make(chan struct{}),
+		optimizer:    opt,
+		scheduler:    scheduler,
+		hostsWatcher: hostsWatcher,
+		cronSpec:     cronSpec,
+		runOnStart:   runOnStart,
+		logger:       logger,
+		stopCh:       make(chan struct{}),
+		stoppedCh:    make(chan struct{}),
 	}
 }
 
@@ -111,6 +115,15 @@ func (c *Controller) Start(ctx context.Context) error {
 			c.logger.Error("Initial optimization failed", "error", err)
 			// Continue anyway - will retry on schedule
 		}
+	}
+
+	// Start hosts file watcher in background if configured
+	if c.hostsWatcher != nil {
+		go func() {
+			if err := c.hostsWatcher.Start(ctx); err != nil && err != context.Canceled {
+				c.logger.Error("Hosts watcher error", "error", err)
+			}
+		}()
 	}
 
 	// Start the scheduler (blocks until context is done)
