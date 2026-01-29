@@ -153,8 +153,13 @@ code_quality:
     DOCKER_HOST: "unix:///var/run/docker.sock"
   before_script:
     - |
-      # 更新 Docker 客户端以兼容宿主机 Docker 29.x (API 1.44+)
-      echo "正在更新 Docker 客户端..."
-      apk add --no-cache docker-cli || apt-get update && apt-get install -y docker.io || true
+      # 下载最新 Docker 客户端以兼容宿主机 Docker 29.x (API 1.44+)
+      echo "正在下载 Docker 27.x 客户端..."
+      wget -q https://download.docker.com/linux/static/stable/x86_64/docker-27.5.1.tgz -O /tmp/docker.tgz
+      tar -xzf /tmp/docker.tgz -C /tmp
+      mv /tmp/docker/docker /usr/local/bin/docker
+      chmod +x /usr/local/bin/docker
+      rm -rf /tmp/docker /tmp/docker.tgz
+      echo "Docker 客户端更新完成"
       docker version
       docker info
