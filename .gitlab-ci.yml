@@ -1,39 +1,145 @@
-# You can override the included template(s) by including variable overrides
-# SAST customization: https://docs.gitlab.com/ee/user/application_security/sast/#customizing-the-sast-settings
-# Secret Detection customization: https://docs.gitlab.com/user/application_security/secret_detection/pipeline/configure
-# Dependency Scanning customization: https://docs.gitlab.com/ee/user/application_security/dependency_scanning/#customizing-the-dependency-scanning-settings
-# Container Scanning customization: https://docs.gitlab.com/ee/user/application_security/container_scanning/#customizing-the-container-scanning-settings
-# Note that environment variables can be set in several places
-# See https://docs.gitlab.com/ee/ci/variables/#cicd-variable-precedence
+# GitLab CI/CD Configuration with Full Security Scanning (Ultimate Edition)
+# Documentation:
+# - SAST: https://docs.gitlab.com/ee/user/application_security/sast/
+# - Secret Detection: https://docs.gitlab.com/user/application_security/secret_detection/
+# - Dependency Scanning: https://docs.gitlab.com/ee/user/application_security/dependency_scanning/
+# - Container Scanning: https://docs.gitlab.com/ee/user/application_security/container_scanning/
+# - License Scanning: https://docs.gitlab.com/ee/user/compliance/license_scanning_of_cyclonedx_files/
+# - IaC Scanning: https://docs.gitlab.com/ee/user/application_security/iac_scanning/
+
 stages:
-- build
-- release
-- test
+  - build
+  - release
+  - test
+  - fuzz
+
+# ============================================
+# YAML Anchors for reusable configurations
+# ============================================
+.runner-tags: &runner-tags
+  tags:
+    - orange-cloud
+
 variables:
   GIT_SUBMODULE_STRATEGY: recursive
+
+  # ============================================
+  # Advanced SAST Configuration
+  # ============================================
+  GITLAB_ADVANCED_SAST_ENABLED: 'true'
+  MEMTRACE: 'trace.ctf'
+  DISABLE_MULTI_CORE: 'true'  # Disable multi core when collecting memtrace
+  SAST_EXCLUDED_PATHS: 'vendor/**,testdata/**'
+
+  # ============================================
+  # Dependency Scanning Configuration
+  # ============================================
+  DS_EXCLUDED_ANALYZERS: ''  # Don't exclude any analyzers
+  DS_EXCLUDED_PATHS: 'vendor/**'  # Exclude vendor directory
+
+  # ============================================
+  # Secret Detection Configuration
+  # ============================================
+  SECRET_DETECTION_EXCLUDED_PATHS: ''
+  SECRET_DETECTION_HISTORIC_SCAN: 'true'  # Scan git history for secrets
+
+  # ============================================
+  # License Scanning Configuration
+  # ============================================
+  LICENSE_FINDER_CLI_OPTS: ''
+
+  # ============================================
+  # IaC Scanning Configuration
+  # ============================================
+  SAST_IAS_EXCLUDED_PATHS: 'vendor/**'
+
+# ============================================
+# Include all security scanning templates
+# ============================================
+include:
+  # Static Application Security Testing (SAST)
+  - template: Jobs/SAST.gitlab-ci.yml
+
+  # Infrastructure as Code (IaC) Scanning
+  - template: Jobs/SAST-IaC.gitlab-ci.yml
+
+  # Dependency Scanning - scans dependencies for vulnerabilities
+  - template: Jobs/Dependency-Scanning.gitlab-ci.yml
+
+  # Secret Detection - detects leaked secrets in code
+  - template: Jobs/Secret-Detection.gitlab-ci.yml
+
+  # License Scanning - scans dependencies for license compliance
+  - template: Jobs/License-Scanning.gitlab-ci.yml
+
+  # Code Quality (optional but recommended)
+  - template: Jobs/Code-Quality.gitlab-ci.yml
+
+# ============================================
+# Build Stage
+# ============================================
 build:
   stage: build
   image:
     name: proxyhub.cpinnov.run/golang:1.23
     entrypoint:
-    - ''
+      - ''
   script:
-  - go build ./cmd/cea
+    - go build ./cmd/cea
+
+# ============================================
+# Release Stage
+# ============================================
 release:
   stage: release
   image:
     name: proxyhub.cpinnov.run/goreleaser/goreleaser
     entrypoint:
-    - ''
+      - ''
   only:
-  - tags
+    - tags
   variables:
     GIT_DEPTH: 0
   script:
-  - goreleaser release --clean
+    - goreleaser release --clean
+
+# ============================================
+# Security Scanning Job Overrides
+# ============================================
+
+# SAST job override
 sast:
+  <<: *runner-tags
   stage: test
-  tags:
-  - orange-cloud
-include:
-- template: Security/SAST.gitlab-ci.yml
+
+# Advanced SAST job override
+gitlab-advanced-sast:
+  <<: *runner-tags
+  artifacts:
+    paths:
+      - '**/trace.ctf'
+    expire_in: 1 week
+    when: always
+  variables:
+    RUNNER_SCRIPT_TIMEOUT: 50m
+  timeout: 1h
+
+# IaC Scanning job override
+kics-iac-sast:
+  <<: *runner-tags
+
+# Dependency Scanning job override
+gemnasium-dependency_scanning:
+  <<: *runner-tags
+
+# Secret Detection job override
+secret_detection:
+  <<: *runner-tags
+
+# License Scanning job override
+license_scanning:
+  <<: *runner-tags
+
+# Code Quality job override
+code_quality:
+  <<: *runner-tags
