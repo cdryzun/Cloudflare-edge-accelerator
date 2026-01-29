@@ -1,0 +1,32 @@
+# Goreleaser configuration
+# for building binaries and packages for distributions and releasing on GitLab
+gitlab_urls:
+  api: https://gitlab.treesir.pub/api/v4/
+  download: https://gitlab.treesir.pub
+  # set to true if you use a self-signed certificate
+  skip_tls_verify: false
+
+  # set to true if you want to upload to the Package Registry rather than attachments
+  # Only works with GitLab 13.5+
+  use_package_registry: false
+
+  # Set this if you set GITLAB_TOKEN to the value of CI_JOB_TOKEN.
+  use_job_token: false
+
+dist: bin
+
+builds:
+  - binary: cea
+    env:
+      - CGO_ENABLED=0
+    main: ./cmd/cea
+    goos:
+      - darwin
+      - linux
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - format: tar.gz
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"

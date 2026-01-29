@@ -1,0 +1,28 @@
+stages:
+  - build
+  - release
+
+variables:
+  GIT_SUBMODULE_STRATEGY: recursive
+
+build:
+  stage: build
+  image:
+    name: proxyhub.cpinnov.run/golang:1.23
+    entrypoint: [""]
+  script:
+    - go build ./cmd/cea
+
+release:
+  stage: release
+  image:
+    name: proxyhub.cpinnov.run/goreleaser/goreleaser
+    entrypoint: [""]
+  only:
+    - tags
+  variables:
+    # Disable shallow cloning so that goreleaser can diff between tags to
+    # generate a changelog.
+    GIT_DEPTH: 0
+  script:
+    - goreleaser release --clean
