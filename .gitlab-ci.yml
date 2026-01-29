@@ -1,28 +1,149 @@
+# GitLab CI/CD Configuration with Full Security Scanning (Ultimate Edition)
+# Documentation:
+# - SAST: https://docs.gitlab.com/ee/user/application_security/sast/
+# - Secret Detection: https://docs.gitlab.com/user/application_security/secret_detection/
+# - Dependency Scanning: https://docs.gitlab.com/ee/user/application_security/dependency_scanning/
+# - Container Scanning: https://docs.gitlab.com/ee/user/application_security/container_scanning/
+# - License Scanning: https://docs.gitlab.com/ee/user/compliance/license_scanning_of_cyclonedx_files/
+# - IaC Scanning: https://docs.gitlab.com/ee/user/application_security/iac_scanning/
+
 stages:
   - build
   - release
+  - test
+  - fuzz
+
+# ============================================
+# YAML Anchors for reusable configurations
+# ============================================
+.runner-tags: &runner-tags
+  tags:
+    - 5600x
+
+.no-dind: &no-dind
+  services: []  # 禁用 dind 服务启动
+
+.docker-socket: &docker-socket
+  services: []  # 禁用 dind 服务启动
+  variables:
+    SETUP_DOCKER_INTERNALLY: "false"
+    DOCKER_HOST: "unix:///var/run/docker.sock"
+  before_script:
+    - |
+      docker info
 
 variables:
   GIT_SUBMODULE_STRATEGY: recursive
 
+  # ============================================
+  # Advanced SAST Configuration
+  # ============================================
+  GITLAB_ADVANCED_SAST_ENABLED: 'true'
+  MEMTRACE: 'trace.ctf'
+  DISABLE_MULTI_CORE: 'true'  # Disable multi core when collecting memtrace
+  SAST_EXCLUDED_PATHS: 'vendor/**,testdata/**'
+
+  # ============================================
+  # Dependency Scanning Configuration
+  # ============================================
+  DS_EXCLUDED_ANALYZERS: ''  # Don't exclude any analyzers
+  DS_EXCLUDED_PATHS: 'vendor/**'  # Exclude vendor directory
+
+  # ============================================
+  # Secret Detection Configuration
+  # ============================================
+  SECRET_DETECTION_EXCLUDED_PATHS: ''
+  SECRET_DETECTION_HISTORIC_SCAN: 'true'  # Scan git history for secrets
+
+  # ============================================
+  # IaC Scanning Configuration
+  # ============================================
+  SAST_IAS_EXCLUDED_PATHS: 'vendor/**'
+
+# ============================================
+# Include all security scanning templates
+# ============================================
+include:
+  # Static Application Security Testing (SAST)
+  - template: Jobs/SAST.gitlab-ci.yml
+
+  # Infrastructure as Code (IaC) Scanning
+  - template: Jobs/SAST-IaC.gitlab-ci.yml
+
+  # Dependency Scanning - scans dependencies for vulnerabilities
+  - template: Jobs/Dependency-Scanning.gitlab-ci.yml
+
+  # Secret Detection - detects leaked secrets in code
+  - template: Jobs/Secret-Detection.gitlab-ci.yml
+
+  # Code Quality
+  - template: Jobs/Code-Quality.gitlab-ci.yml
+
+# ============================================
+# Build Stage
+# ============================================
 build:
   stage: build
   image:
     name: proxyhub.cpinnov.run/golang:1.23
-    entrypoint: [""]
+    entrypoint:
+      - ''
   script:
     - go build ./cmd/cea
 
+# ============================================
+# Release Stage
+# ============================================
 release:
   stage: release
   image:
     name: proxyhub.cpinnov.run/goreleaser/goreleaser
-    entrypoint: [""]
+    entrypoint:
+      - ''
   only:
     - tags
   variables:
-    # Disable shallow cloning so that goreleaser can diff between tags to
-    # generate a changelog.
     GIT_DEPTH: 0
   script:
     - goreleaser release --clean
+
+# ============================================
+# Security Scanning Job Overrides
+# ============================================
+
+# SAST job override
+sast:
+  <<: *runner-tags
+  stage: test
+
+# Advanced SAST job override
+gitlab-advanced-sast:
+  <<: *runner-tags
+  artifacts:
+    paths:
+      - '**/trace.ctf'
+    expire_in: 1 week
+    when: always
+  variables:
+    RUNNER_SCRIPT_TIMEOUT: 50m
+  timeout: 1h
+
+# IaC Scanning job override
+kics-iac-sast:
+  <<: *runner-tags
+  <<: *no-dind
+
+# Dependency Scanning job override
+gemnasium-dependency_scanning:
+  <<: *runner-tags
+  <<: *no-dind
+
+# Secret Detection job override
+secret_detection:
+  tags:
+    - 5600x
+
+# Code Quality job override
+code_quality:
+  tags:
+    - ubuntu

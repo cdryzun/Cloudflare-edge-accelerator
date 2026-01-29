@@ -20,6 +20,7 @@ type State struct {
 	LastHealthCheck       time.Time     `json:"last_health_check"`
 	LastHealthCheckResult string        `json:"last_health_check_result"` // "healthy", "slow", "failed"
 	LastHealthCheckAvgRT  time.Duration `json:"last_health_check_avg_rt"`
+	MergedHostnames       []string      `json:"merged_hostnames,omitempty"` // 用户手动添加的合并域名
 	path                  string
 }
 

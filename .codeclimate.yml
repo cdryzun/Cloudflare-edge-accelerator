@@ -1,0 +1,29 @@
+# CodeClimate configuration for Go project
+version: "2"
+
+plugins:
+  # Go 代码分析
+  gofmt:
+    enabled: true
+  golint:
+    enabled: true
+  govet:
+    enabled: true
+
+  # 通用代码分析
+  duplication:
+    enabled: true
+    config:
+      languages:
+        - go
+
+  # 复杂度分析
+  fixme:
+    enabled: true
+
+exclude_patterns:
+  - "vendor/"
+  - "testdata/"
+  - "**/*_test.go"
+  - "bin/"
+  - "scripts/"

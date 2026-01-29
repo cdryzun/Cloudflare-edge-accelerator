@@ -165,12 +165,27 @@ func (o *Optimizer) Optimize(ctx context.Context) error {
 		o.logger.Info("✓ hosts 文件已备份")
 	}
 
-	// Update hosts file
+	// Update hosts file with merge support
 	o.logger.Info("[4/4] 更新 hosts 文件...")
-	if err := o.hostsManager.UpdateDomains(o.domains, fastestIP); err != nil {
+
+	// Get previously merged hostnames from state
+	var mergedHostnames []string
+	if o.state != nil {
+		mergedHostnames = o.state.MergedHostnames
+	}
+
+	// Call the merge-aware update method
+	newMergedHostnames, err := o.hostsManager.UpdateDomainsWithMerge(
+		o.domains, currentIP, fastestIP, mergedHostnames)
+	if err != nil {
 		o.status.ErrorCount++
 		o.status.LastError = err
 		return fmt.Errorf("更新 hosts 文件失败: %w", err)
+	}
+
+	// Log merged hostnames if any
+	if len(newMergedHostnames) > 0 {
+		o.logger.Info("✓ 已合并用户添加的域名", "merged_hostnames", newMergedHostnames)
 	}
 	o.logger.Info("✓ hosts 文件更新成功")
 
@@ -179,6 +194,7 @@ func (o *Optimizer) Optimize(ctx context.Context) error {
 		o.state.CurrentIP = fastestIP
 		o.state.PreviousIP = currentIP
 		o.state.LastUpdate = time.Now()
+		o.state.MergedHostnames = newMergedHostnames
 		// Reset slow check counter after successful optimization
 		o.state.ResetSlowCheckCounter()
 		if err := o.state.Save(); err != nil {
