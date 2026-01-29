@@ -147,3 +147,4 @@ secret_detection:
 # Code Quality job override
 code_quality:
   <<: *docker-socket
+  image: docker:27  # 使用更新的 Docker 镜像，兼容宿主机 Docker 29.x
