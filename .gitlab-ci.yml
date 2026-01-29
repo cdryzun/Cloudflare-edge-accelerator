@@ -76,8 +76,8 @@ include:
   # Secret Detection - detects leaked secrets in code
   - template: Jobs/Secret-Detection.gitlab-ci.yml
 
-  # Code Quality (optional but recommended)
-  - template: Jobs/Code-Quality.gitlab-ci.yml
+  # Code Quality - 暂时禁用 (codeclimate Docker 客户端与宿主机不兼容)
+  # - template: Jobs/Code-Quality.gitlab-ci.yml
 
 # ============================================
 # Build Stage
@@ -139,10 +139,10 @@ gemnasium-dependency_scanning:
   <<: *no-dind
 
 # Secret Detection job override
-secret_detection:
-  <<: *docker-socket
+# secret_detection:
+#   <<: *docker-socket
 
-# Code Quality job override
-code_quality:
-  <<: *docker-socket
-  image: docker:27  # 使用更新的 Docker 镜像，兼容宿主机 Docker 29.x
+# # Code Quality job override
+# code_quality:
+#   <<: *docker-socket
+#   image: docker:27  # 使用更新的 Docker 镜像，兼容宿主机 Docker 29.x
