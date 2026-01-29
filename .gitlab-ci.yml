@@ -18,7 +18,7 @@ stages:
 # ============================================
 .runner-tags: &runner-tags
   tags:
-    - orange-cloud
+    - 5600x
 
 .no-dind: &no-dind
   services: []  # 禁用 dind 服务启动
@@ -146,4 +146,4 @@ secret_detection:
 # Code Quality job override
 code_quality:
   tags:
-    - homelab
+    - ubuntu
