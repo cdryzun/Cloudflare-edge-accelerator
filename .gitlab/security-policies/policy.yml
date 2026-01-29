@@ -1,0 +1,124 @@
+# GitLab Security Policies
+# 文档: https://docs.gitlab.com/ee/user/application_security/policies/
+
+# ============================================
+# 扫描执行策略 (Scan Execution Policies)
+# ============================================
+scan_execution_policy:
+  - name: "强制安全扫描"
+    description: "在所有分支上强制执行安全扫描"
+    enabled: true
+    rules:
+      - type: pipeline
+        branches:
+          - main
+          - master
+          - develop
+          - "feature/*"
+          - "feat/*"
+          - "release/*"
+          - "hotfix/*"
+    actions:
+      - scan: sast
+      - scan: secret_detection
+      - scan: dependency_scanning
+
+  - name: "发布分支完整扫描"
+    description: "在发布分支上执行完整安全扫描"
+    enabled: true
+    rules:
+      - type: pipeline
+        branches:
+          - main
+          - master
+          - "release/*"
+    actions:
+      - scan: sast
+        variables:
+          SAST_EXCLUDED_PATHS: "vendor/**"
+      - scan: secret_detection
+        variables:
+          SECRET_DETECTION_HISTORIC_SCAN: "true"
+      - scan: dependency_scanning
+
+# ============================================
+# 扫描结果策略 (Scan Result Policies)
+# ============================================
+scan_result_policy:
+  - name: "阻止高危漏洞合并"
+    description: "当发现高危或严重漏洞时阻止合并请求"
+    enabled: true
+    rules:
+      - type: scan_finding
+        branches:
+          - main
+          - master
+        scanners:
+          - sast
+          - dependency_scanning
+          - secret_detection
+        vulnerabilities_allowed: 0
+        severity_levels:
+          - critical
+          - high
+        vulnerability_states:
+          - newly_detected
+    actions:
+      - type: require_approval
+        approvals_required: 1
+        user_approvers_ids: []
+        group_approvers_ids: []
+
+  - name: "密钥泄露零容忍"
+    description: "发现任何密钥泄露时阻止合并"
+    enabled: true
+    rules:
+      - type: scan_finding
+        branches:
+          - "*"
+        scanners:
+          - secret_detection
+        vulnerabilities_allowed: 0
+        severity_levels:
+          - critical
+          - high
+          - medium
+          - low
+        vulnerability_states:
+          - newly_detected
+          - detected
+    actions:
+      - type: require_approval
+        approvals_required: 1
+
+  - name: "中等风险漏洞审查"
+    description: "中等风险漏洞需要审查但不阻止合并"
+    enabled: true
+    rules:
+      - type: scan_finding
+        branches:
+          - main
+          - master
+        scanners:
+          - sast
+          - dependency_scanning
+        vulnerabilities_allowed: 5
+        severity_levels:
+          - medium
+        vulnerability_states:
+          - newly_detected
+    actions:
+      - type: require_approval
+        approvals_required: 1
+
+# ============================================
+# 合规框架 (Compliance Frameworks)
+# ============================================
+# 注意: 合规框架需要在 GitLab UI 中配置
+# 此处仅作为文档参考
+
+# 建议的合规要求:
+# 1. 所有代码变更必须通过 MR
+# 2. MR 必须至少有一个审批
+# 3. 安全扫描必须通过
+# 4. 不允许直接推送到 main/master
