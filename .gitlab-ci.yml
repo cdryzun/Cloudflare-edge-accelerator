@@ -33,5 +33,7 @@ release:
   - goreleaser release --clean
 sast:
   stage: test
+  tags:
+  - orange-cloud
 include:
 - template: Security/SAST.gitlab-ci.yml
