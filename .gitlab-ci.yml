@@ -147,4 +147,14 @@ secret_detection:
 code_quality:
   tags:
     - 5600x
-  allow_failure: true  # codeclimate Docker 客户端可能与宿主机不兼容
+  services: []  # 禁用 dind，使用宿主机 Docker
+  variables:
+    SETUP_DOCKER_INTERNALLY: "false"
+    DOCKER_HOST: "unix:///var/run/docker.sock"
+  before_script:
+    - |
+      # 更新 Docker 客户端以兼容宿主机 Docker 29.x (API 1.44+)
+      echo "正在更新 Docker 客户端..."
+      apk add --no-cache docker-cli || apt-get update && apt-get install -y docker.io || true
+      docker version
+      docker info
