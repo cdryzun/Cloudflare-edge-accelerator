@@ -118,24 +118,90 @@ func (s *SystemdService) Install(config *InstallConfig) error {
 }
 
 // copyBinary copies the binary file from src to dst.
+// It handles the case where src and dst are the same file (skip copy),
+// and uses atomic rename to avoid "text file busy" errors.
 func copyBinary(src, dst string) error {
+	// Resolve to absolute paths for comparison
+	srcAbs, err := filepath.Abs(src)
+	if err != nil {
+		return err
+	}
+	dstAbs, err := filepath.Abs(dst)
+	if err != nil {
+		return err
+	}
+
+	// Also resolve symlinks for accurate comparison
+	srcReal, err := filepath.EvalSymlinks(srcAbs)
+	if err != nil {
+		srcReal = srcAbs // Use absolute path if symlink resolution fails
+	}
+	dstReal, _ := filepath.EvalSymlinks(dstAbs)
+	if dstReal == "" {
+		dstReal = dstAbs // Destination may not exist yet
+	}
+
+	// Skip copy if source and destination are the same file
+	if srcReal == dstReal {
+		fmt.Println("✓ 二进制文件已在目标位置，跳过复制")
+		return nil
+	}
+
 	srcFile, err := os.Open(src)
 	if err != nil {
 		return err
 	}
 	defer srcFile.Close()
 
-	dstFile, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0755)
+	// Use atomic write: write to temp file, then rename
+	// This avoids "text file busy" error when destination is being executed
+	dstDir := filepath.Dir(dst)
+	tmpFile, err := os.CreateTemp(dstDir, ".cea-install-*")
 	if err != nil {
 		return err
 	}
-	defer dstFile.Close()
+	tmpPath := tmpFile.Name()
 
-	if _, err := io.Copy(dstFile, srcFile); err != nil {
+	// Clean up temp file on error
+	defer func() {
+		if tmpPath != "" {
+			os.Remove(tmpPath)
+		}
+	}()
+
+	if _, err := io.Copy(tmpFile, srcFile); err != nil {
+		tmpFile.Close()
 		return err
 	}
 
-	return dstFile.Sync()
+	if err := tmpFile.Chmod(0755); err != nil {
+		tmpFile.Close()
+		return err
+	}
+
+	if err := tmpFile.Sync(); err != nil {
+		tmpFile.Close()
+		return err
+	}
+
+	if err := tmpFile.Close(); err != nil {
+		return err
+	}
+
+	// Remove existing file first (Linux allows deleting running executables)
+	if utils.FileExists(dst) {
+		if err := os.Remove(dst); err != nil {
+			return fmt.Errorf("删除旧文件失败: %w", err)
+		}
+	}
+
+	// Atomic rename
+	if err := os.Rename(tmpPath, dst); err != nil {
+		return err
+	}
+
+	tmpPath = "" // Prevent cleanup of successfully renamed file
+	return nil
 }
 
 // printPostInstall prints post-installation information.
