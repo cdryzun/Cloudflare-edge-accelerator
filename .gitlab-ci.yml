@@ -1,28 +1,37 @@
+# You can override the included template(s) by including variable overrides
+# SAST customization: https://docs.gitlab.com/ee/user/application_security/sast/#customizing-the-sast-settings
+# Secret Detection customization: https://docs.gitlab.com/user/application_security/secret_detection/pipeline/configure
+# Dependency Scanning customization: https://docs.gitlab.com/ee/user/application_security/dependency_scanning/#customizing-the-dependency-scanning-settings
+# Container Scanning customization: https://docs.gitlab.com/ee/user/application_security/container_scanning/#customizing-the-container-scanning-settings
+# Note that environment variables can be set in several places
+# See https://docs.gitlab.com/ee/ci/variables/#cicd-variable-precedence
 stages:
-  - build
-  - release
-
+- build
+- release
+- test
 variables:
   GIT_SUBMODULE_STRATEGY: recursive
-
 build:
   stage: build
   image:
     name: proxyhub.cpinnov.run/golang:1.23
-    entrypoint: [""]
+    entrypoint:
+    - ''
   script:
-    - go build ./cmd/cea
-
+  - go build ./cmd/cea
 release:
   stage: release
   image:
     name: proxyhub.cpinnov.run/goreleaser/goreleaser
-    entrypoint: [""]
+    entrypoint:
+    - ''
   only:
-    - tags
+  - tags
   variables:
-    # Disable shallow cloning so that goreleaser can diff between tags to
-    # generate a changelog.
     GIT_DEPTH: 0
   script:
-    - goreleaser release --clean
+  - goreleaser release --clean
+sast:
+  stage: test
+include:
+- template: Security/SAST.gitlab-ci.yml
