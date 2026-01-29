@@ -139,10 +139,10 @@ gemnasium-dependency_scanning:
   <<: *no-dind
 
 # Secret Detection job override
-# secret_detection:
-#   <<: *docker-socket
-
+secret_detection:
+  tags:
+    - 5600x
 # # Code Quality job override
-# code_quality:
-#   <<: *docker-socket
-#   image: docker:27  # 使用更新的 Docker 镜像，兼容宿主机 Docker 29.x
+code_quality:
+  tags:
+    - 5600x
