@@ -11,7 +11,7 @@ gitlab_urls:
   use_package_registry: false
 
   # Set this if you set GITLAB_TOKEN to the value of CI_JOB_TOKEN.
-  use_job_token: true
+  use_job_token: false
 
 dist: bin
 
