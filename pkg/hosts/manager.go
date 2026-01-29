@@ -187,12 +187,6 @@ func (m *Manager) UpdateDomainsWithMerge(domains []string, currentIP, newIP stri
 		domainSet[strings.ToLower(d)] = true
 	}
 
-	// Build merged hostname set for validation
-	mergedSet := make(map[string]bool)
-	for _, h := range mergedHostnames {
-		mergedSet[strings.ToLower(h)] = true
-	}
-
 	var newContent bytes.Buffer
 	scanner := bufio.NewScanner(bytes.NewReader(content))
 
@@ -260,6 +254,35 @@ func (m *Manager) UpdateDomainsWithMerge(domains []string, currentIP, newIP stri
 	validMergedHostnames := make([]string, 0)
 	for hostname := range discoveredHostnames {
 		validMergedHostnames = append(validMergedHostnames, hostname)
+	}
+
+	// Fallback: if no hostnames discovered from currentIP lines but we have
+	// previously merged hostnames, use them as fallback (handles IP mismatch case)
+	if len(validMergedHostnames) == 0 && len(mergedHostnames) > 0 {
+		// Re-scan hosts file to check if previously merged hostnames still exist
+		scanner = bufio.NewScanner(bytes.NewReader(content))
+		existingHostnames := make(map[string]bool)
+		for scanner.Scan() {
+			line := scanner.Text()
+			trimmed := strings.TrimSpace(line)
+			if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+				continue
+			}
+			entry, err := parseHostsLine(trimmed)
+			if err != nil || entry == nil {
+				continue
+			}
+			for _, hostname := range entry.Hostnames {
+				existingHostnames[strings.ToLower(hostname)] = true
+			}
+		}
+
+		// Only keep previously merged hostnames that still exist in hosts file
+		for _, hostname := range mergedHostnames {
+			if existingHostnames[strings.ToLower(hostname)] {
+				validMergedHostnames = append(validMergedHostnames, hostname)
+			}
+		}
 	}
 
 	// Build the final hostname list: program domains + valid merged hostnames
