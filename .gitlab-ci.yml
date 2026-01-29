@@ -44,11 +44,6 @@ variables:
   SECRET_DETECTION_HISTORIC_SCAN: 'true'  # Scan git history for secrets
 
   # ============================================
-  # License Scanning Configuration
-  # ============================================
-  LICENSE_FINDER_CLI_OPTS: ''
-
-  # ============================================
   # IaC Scanning Configuration
   # ============================================
   SAST_IAS_EXCLUDED_PATHS: 'vendor/**'
@@ -68,9 +63,6 @@ include:
 
   # Secret Detection - detects leaked secrets in code
   - template: Jobs/Secret-Detection.gitlab-ci.yml
-
-  # License Scanning - scans dependencies for license compliance
-  - template: Jobs/License-Scanning.gitlab-ci.yml
 
   # Code Quality (optional but recommended)
   - template: Jobs/Code-Quality.gitlab-ci.yml
@@ -134,10 +126,6 @@ gemnasium-dependency_scanning:
 
 # Secret Detection job override
 secret_detection:
-  <<: *runner-tags
-
-# License Scanning job override
-license_scanning:
   <<: *runner-tags
 
 # Code Quality job override
