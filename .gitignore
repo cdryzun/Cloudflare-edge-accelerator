@@ -1,2 +1,6 @@
 bin/cea
 .task/
+
+# Environment files (may contain sensitive data)
+.env
+!.env.example
