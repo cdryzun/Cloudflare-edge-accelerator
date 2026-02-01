@@ -16,7 +16,17 @@
 
 ### 安装方式
 
-#### 方式 1：一键安装为 systemd 服务（推荐）
+#### 方式 1：一键安装脚本（推荐）
+
+```bash
+# 下载并安装最新版本
+curl -fsSL https://gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/-/raw/main/scripts/get-cea.sh | bash
+
+# 或指定域名安装
+curl -fsSL https://gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/-/raw/main/scripts/get-cea.sh | CEA_DOMAINS="example.com,cdn.example.com" bash
+```
+
+#### 方式 2：从源码编译并安装为 systemd 服务
 
 **使用内联环境变量安装：**
 
@@ -40,7 +50,7 @@ sudo -E ./bin/cea -install
 
 **安装后服务会自动启动并设置为开机自启。**
 
-#### 方式 2：先安装服务，后编辑配置
+#### 方式 3：先安装服务，后编辑配置
 
 ```bash
 # 安装服务
@@ -56,7 +66,7 @@ sudo vim /etc/cea/cea.env
 sudo systemctl start cea
 ```
 
-#### 方式 3：手动运行（不安装服务）
+#### 方式 4：手动运行（不安装服务）
 
 ```bash
 # 单次优化
