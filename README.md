@@ -16,7 +16,17 @@ A Go-based daemon service that optimizes access to Cloudflare-hosted domains by 
 
 ### Installation
 
-#### Method 1: One-Click Install as systemd Service (Recommended)
+#### Method 1: One-Click Install Script (Recommended)
+
+```bash
+# Download and install the latest version
+curl -fsSL https://gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/-/raw/main/scripts/get-cea.sh | bash
+
+# Or with custom domains
+curl -fsSL https://gitlab.treesir.pub/treesir.org/cloudflare-edge-accelerator/-/raw/main/scripts/get-cea.sh | CEA_DOMAINS="example.com,cdn.example.com" bash
+```
+
+#### Method 2: Build from Source and Install as systemd Service
 
 **Install with inline environment variables:**
 
@@ -40,7 +50,7 @@ sudo -E ./bin/cea -install
 
 **The service will start automatically and be enabled at boot.**
 
-#### Method 2: Install Service First, Configure Later
+#### Method 3: Install Service First, Configure Later
 
 ```bash
 # Install the service
@@ -56,7 +66,7 @@ sudo vim /etc/cea/cea.env
 sudo systemctl start cea
 ```
 
-#### Method 3: Manual Run (Without Service Installation)
+#### Method 4: Manual Run (Without Service Installation)
 
 ```bash
 # Single optimization run
