@@ -1,5 +1,7 @@
 # Cloudflare Edge Accelerator
 
+简体中文 | [English](README_EN.md)
+
 一个基于 Go 实现的守护进程服务，通过自动发现和维护最快的 Cloudflare 边缘 IP 地址来优化对 Cloudflare 托管域名的访问。
 
 ## 功能特性

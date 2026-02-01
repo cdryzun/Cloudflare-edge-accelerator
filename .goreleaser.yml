@@ -1,18 +1,13 @@
 # Goreleaser configuration
-# for building binaries and packages for distributions and releasing on GitLab
-gitlab_urls:
-  api: https://gitlab.treesir.pub/api/v4/
-  download: https://gitlab.treesir.pub
-  # set to true if you use a self-signed certificate
-  skip_tls_verify: false
+# Supports both GitHub and GitLab releases
 
-  # set to true if you want to upload to the Package Registry rather than attachments
-  # Only works with GitLab 13.5+
-  use_package_registry: false
+# Version is required for GoReleaser v2
+version: 2
 
-  # Set this if you set GITLAB_TOKEN to the value of CI_JOB_TOKEN.
-  use_job_token: false
+# Project name
+project_name: cloudflare-edge-accelerator
 
+# Output directory
 dist: bin
 
 builds:
@@ -26,7 +21,30 @@ builds:
     goarch:
       - amd64
       - arm64
+    ldflags:
+      - -s -w
+      - -X main.version={{.Version}}
+      - -X main.commit={{.Commit}}
+      - -X main.date={{.Date}}
 
 archives:
   - format: tar.gz
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: 'checksums.txt'
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - '^docs:'
+      - '^test:'
+      - '^chore:'
+      - Merge pull request
+      - Merge branch
+
+release:
+  # If set to auto, will mark the release as not ready for production
+  # in case there is an indicator for this in the tag e.g. v1.0.0-rc1
+  prerelease: auto

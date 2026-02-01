@@ -1,0 +1,52 @@
+# Goreleaser configuration for GitLab
+# Use this file with: goreleaser release --config .goreleaser.gitlab.yml
+
+version: 2
+
+project_name: cloudflare-edge-accelerator
+
+gitlab_urls:
+  api: https://gitlab.treesir.pub/api/v4/
+  download: https://gitlab.treesir.pub
+  skip_tls_verify: false
+  use_package_registry: false
+  use_job_token: true
+
+dist: bin
+
+builds:
+  - binary: cea
+    env:
+      - CGO_ENABLED=0
+    main: ./cmd/cea
+    goos:
+      - darwin
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w
+      - -X main.version={{.Version}}
+      - -X main.commit={{.Commit}}
+      - -X main.date={{.Date}}
+
+archives:
+  - format: tar.gz
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: 'checksums.txt'
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - '^docs:'
+      - '^test:'
+      - '^chore:'
+      - Merge pull request
+      - Merge branch
+
+release:
+  prerelease: auto
